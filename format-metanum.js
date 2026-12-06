@@ -1,5 +1,5 @@
-// Author: dlsdl v2.2.0
-// v2.2.0: Unify limit rules and fractional continuity; add iteraperiate with log/root inverses and ordinal-level root forms; fix formatting and large-base ordinal growth beyond y=100
+// Author: dlsdl v2.2.1
+// v2.2.1: Fix tower-height encoded elementary operations (#35), factorial/gamma log-domain evaluation (#36), slog closed-form continuity (#37), fractional-height construction at k>=20 (#38), letter notation at k>=21 (#39), ordinal-level fractional-y evaluation (#40), i100 marker generalization and nearest-y fallback (#41), Hardy successor application count (#42), iteraperiate parameter sensitivity (#43)
 // Code snippets and templates from format-omeganum.js
 // Uses dlsdl's Letter Notation (see README.md)
 
@@ -528,7 +528,9 @@ function aaDiagonalPair(pol) {
     // discrete integer argument (10{arrows+1}(t) with integer t): climb the raw count C=t-1 at level arrows;
     // C ≤ 9 is the anchor band (one smooth application 10{arrows+1}2 … through arg 9) -> mantissa 2 at β=arrows+1
     let discrete = Math.abs(pol.bottom - 1) < 1e-12 && pol.repeation === Math.floor(pol.repeation)
-    if (discrete && t - 1 <= 9 + 1e-9 && t >= 2) {
+    // #39: anchor 折叠只对真锚点 t = 10（C = t-1 = 9）生效。t ∈ [2,10)
+    // 的整数参数（10{25}3 / 10{25}4 等）不得折叠为同串，交还结构路径。
+    if (discrete && t - 1 <= 9 + 1e-9 && t >= 10 - 1e-9) {
         return { mant: 2, beta: pol.arrows + 1 }
     }
     if (t >= 9.999999999) {
@@ -986,8 +988,11 @@ function formatGammaBinary(x, level, precision) {
         let alpha = Math.pow(10, frac)
         return letterName(level) + formatR0Arg(beta + Math.log10(alpha), precision)
     }
-    if (frac < 1e-9) {
+    if (frac < 1e-6) {
         // exact integer argument: bare letter + β
+        // #38 连带：arrow 分数高度修复后 gammaArgOf 的二分结果可能带微小
+        // 数值噪声（49.000000057536454）。容差由 1e-9 放宽到 1e-6，
+        // 保持 letter notation 的简洁标准形式（X49 而非 1.000X49）。
         return letterName(level) + formatR0Arg(beta, precision)
     }
     let alpha = Math.pow(10, frac)
@@ -1633,8 +1638,10 @@ function formatFiniteRowChain(r0, finiteRows, precision) {
 
     // Repeated top letter over a dominant lower level ── when the top row is only a prefix (count ≤ threshold) but a lower row holds the real argument,
     // spell the top row as prefix letters and format the remaining chain on its own, keeping the real argument (ZZ152416 → "Z1.000Z152,416").
+    // #39: finiteRows.length >= 1（原 >= 2），让单行顶层行（如 10{21}3 的 [1,20]）
+    // 也走结构套叠路径，输出 X1.000X10 而非 fallback 的 1.000X3。
     let topRow = finiteRows[finiteRows.length - 1]
-    if (finiteRows.length >= 2 && topRow && topRow[1] === topLv &&
+    if (finiteRows.length >= 1 && topRow && topRow[1] === topLv &&
         Number.isInteger(topRow[0]) && topRow[0] >= 1 && topRow[0] <= effThreshold) {
         let restR0 = r0.slice(0)
         for (let i = 0; i < finiteRows.length - 1; i++) {

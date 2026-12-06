@@ -162,8 +162,9 @@ new MetaNum(2).aper(3);         // 2{3}3 = 65536
 ```javascript
 // Super-logarithm (inverse of tetration)
 new MetaNum(16).slog(2);        // slog_2(16) = 3
-new MetaNum(65536).slog();      // slog_10(65536) ≈ 1.834 — the closed-form approximation,
-                                // NOT the principal-branch real inverse (hyper_log(65536,10,2) = 1.6827…)
+new MetaNum(65536).slog();      // slog_10(65536) = 1.6827297550016 — after the #37 fix
+                                // (2026-12-02 review) the closed form agrees with the
+                                // principal-branch real inverse hyper_log(65536,10,2)
 
 // Super-square-root
 new MetaNum(27).ssrt();         // ssqrt(27)
@@ -281,7 +282,7 @@ x.iterate(3);                // iter(3) = hww
 // Level ω^ω+1: iterate ω^ω level operations
 x.itermult(3);            // itmu(3) = hw01
 
-// Level ω^ω+ω: diagonalize ω^ω+y
+// Level ω^ω+ω: diagonalize ω^ω+y (result is sensitive to both base x and the full operand y)
 x.iteraperiate(3);         // itap(3) = hw0w
 
 // Level ω^ω*2: (ω^ω)*2 = ω^ω + ω^base
@@ -349,7 +350,7 @@ x.i_epsl(z)     // iepsl = inverse of epsilonate
 
 Each expansion operation also has a **root-form inverse** recovering the **base** (the log form `x.i_<op>(a)` above recovers the height `b`; the root form takes the height and recovers the base): if `a{α}b = c` then `c.<op>_root(b) = a`, e.g. `(10{ω}15).aperiote_root(15) = 10` just like `(10{ω}15).i_aper(10) = 15`.
 
-The base map `a ↦ a{α}b` is monotone on the declared principal branch, so the base is recovered by the **continuous real-valued solver** described below — the same dispatcher `hyper_log`/`hyper_root` use at the finite levels. Beyond the representation budget the stored value no longer encodes the base (huge-argument markers; base-independent layer markers at the ω^ω+ levels), and the root returns the **smallest base reproducing the stored value** on the declared branch (`minimal-reproducing`, see below).
+The base map `a ↦ a{α}b` is monotone on the declared principal branch, so the base is recovered by the **continuous real-valued solver** described below — the same dispatcher `hyper_log`/`hyper_root` use at the finite levels. Beyond the representation budget the stored value no longer encodes the base (huge-argument markers; base-independent layer markers at the ω^ω+ levels — with the exception of `iteraperiate`, whose finite form is base-dependent after the #43 fix), and the root returns the **smallest base reproducing the stored value** on the declared branch (`minimal-reproducing`, see below).
 
 Every root form also exists under its short alias (`x.r_aper(z)`, `x.r_expa(z)`, …), as a static (`MetaNum.aperiote_root(value, height)`), and under the equivalent `root_<op>` name (`x.root_aperiote(z)`, `MetaNum.root_aperiote(value, height)`). `root_<op>` is an added alias — `<op>_root` and `r*` keep their names and semantics.
 
@@ -512,11 +513,11 @@ For `base ≠ 10` the plain finite inputs take the base-`base` digit path; struc
 
 ### Hardy beyond ω^ω
 
-For n ≥ 1e10 the leading exponent k ≥ 10 itself converted to a base-10 ordinal, so `hardy(1e11) = H_{ω^(ω+1)}(10)` sits at the `10{ω+1}10` scale (via `H_{ω^β}(n) = F_β(n)`), The value is evaluated per the definition (from below),so it is strictly below the matching engine hyper-op:
+For n ≥ 1e10 the leading exponent k ≥ 10 itself converted to a base-10 ordinal, so `hardy(1e11) = H_{ω^(ω+1)}(10)` sits at the `10{ω+1}10` scale (via `H_{ω^β}(n) = F_β(n)`), The value is evaluated per the Hardy fundamental-sequence definition (from below). The successor application count = n (Hardy: ω^(γ+1)[n] = ω^γ·n), unlike arrow rule 2's n-2. The relative size against the matching engine hyper-op is determined by this evaluation, not an unconditional upper bound:
 
 ```javascript
 MetaNum.hardy(1e10);  // = H_{ω^ω}(10) = H_{ω^10}(10), array exactly [3086.036065328153, 9,9,9,9,9,9,9,9] — below 10{10}10
-MetaNum.hardy(1e11);  // = H_{ω^(ω+1)}(10) — below 10{ω+1}10 (expande(10,10))
+MetaNum.hardy(1e11);  // = H_{ω^(ω+1)}(10) — evaluated per Hardy definition (from below), array [3086.036…,9×8],[9,0,1]
 MetaNum.hardy("1e10+11");   // H_{ω^ω+ω+1}(10) = H_{ω^ω}(22) → the truncated exact tower [3086.036…, 21×19] — the single row [非整数, 21, 21, …, 21], format "X23"
 MetaNum.hardy("1e10+22");   // H_{ω^ω+ω*2+2}(10) → [3086.036…, 47×19], format "X49"
 ```
@@ -549,7 +550,7 @@ So hardy is monotone across this range: `hardy(9999999999) < hardy(1e10) < hardy
 For a clean tower the ordinal is ω^ord(W) — exactly one ω above hardy(W) — so **every extra 10^ level in the input raises hardy's layer by ONE, and the array rows stay those of the innermost readable expansion**:
 
 ```javascript
-MetaNum.hardy("1e308");   // layer 0 — the digit-path cascade, last rows [8,6,0,3], [8,7,0,3]
+MetaNum.hardy("1e308");   // layer 0 — the digit-path cascade, last rows [9,6,0,3], [9,7,0,3]
 MetaNum.hardy("e1e308");  // layer 1 — the SAME array rows
 MetaNum.hardy("ee1e308"); // layer 2 — the SAME array rows, and so on
 MetaNum.hardy("e1e10");   // = layerUp(hardy(1e10)) = [[3086.036…, 9×8]] at layer 1
@@ -1109,7 +1110,7 @@ The following existing exports provide convenience formatting and structural ana
 a unique α at each letter Γ, so the universal spelling walks
 
 ```
-普通数值 → αEβ → EαEβ → EEαEβ → αFβ → FαFβ → FFαFβ → αGβ → … → ZZαZβ → αAaβ → AaαAaβ → AaAaαAaβ → αAbβ → …
+normal numbers → αEβ → EαEβ → EEαEβ → αFβ → FαFβ → FFαFβ → αGβ → … → ZZαZβ → αAaβ → AaαAaβ → AaAaαAaβ → αAbβ → …
 ```
 
 taking the FIRST letter combination in that order whose argument lands in the plain
@@ -1148,6 +1149,7 @@ Every hyperoperation is stored EXACTLY while it fits the array budget and approx
 
 # Changelog
 
+- 2026-12-6 v2.2.1 Fix tower-height encoded elementary operations, factorial/gamma log-domain evaluation, slog closed-form continuity, fractional-height construction at k>=20, letter notation at k>=21, ordinal-level fractional-y evaluation, i100 marker generalization and nearest-y fallback, Hardy successor application count, iteraperiate parameter sensitivity
 - 2026-11-24 v2.2.0 Unify limit rules and fractional continuity; add iteraperiate with log/root inverses and ordinal-level root forms; fix formatting and large-base ordinal growth beyond y=100
 - 2026-10-24 v2.1.2 Fix(format): `format` now caps every display at TWO letter combinations with an αΓβ binary tail
 - 2026-10-18 v2.1.1 Fix round-trip @Aa1/#Aa1 and alpha-Gamma sub-unit forms; ordinary combinations beyond multiLetterLimit carry to the next notation, while exact diagonal tokens required for round-trips remain exempt

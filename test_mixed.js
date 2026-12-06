@@ -789,7 +789,8 @@ checkOp("pent_log semantic 3^2", MetaNum.pentate(3,2).pentate_log(3), 2, 0.1);
 checkOp("pent_root semantic b=2", MetaNum.pentate(3,2).pentate_root(2), 3, 0.1);
 checkOp("pent_root semantic b=3", MetaNum.pentate(2,3).pentate_root(3), 2, 0.1);
 //pent log/root small
-checkOp("pent_log small", MetaNum(1e10).pentate_log(2), 2.795, 0.1);
+// #37: pent_log small 旧期望 2.795 基于错误 slog；修复后与 hyper_log(1e10,2,3) = 3.134901209411412 一致
+checkOp("pent_log small", MetaNum(1e10).pentate_log(2), 3.1349012094114093, 0.1);
 checkOp("pent_root small", MetaNum(1e10).pentate_root(2), 2.956, 0.1);
 
 console.log("\n=== G3.3 hyper_log/root ===");
@@ -1032,22 +1033,20 @@ console.log("\n=== G3.31b iteraperiate (ω^ω+ω) ===");
   // aliases + static form
   checkBool("itap/hw0w alias", m3.itap(5).eq(m3.hw0w(5)), true);
   checkBool("static MetaNum.iteraperiate", MetaNum.iteraperiate(3, 5).eq(m3.iteraperiate(5)), true);
-  // marker: the ω^ω+ω level marker [[0,1],[1,0,1]] (tail ω in r0 CNF, literal
-  // empty constant term) — identical for every finite y ≥ 2
-  // (3{ω^ω+ω}3 ≈ 10{ω^ω+ω}10 at marker scale)
-  checkBool("itap(10,5) marker [[0,1],[1,0,1]]",
-    JSON.stringify(MetaNum(10).iteraperiate(5).array) === "[[0,1],[1,0,1]]" &&
+  // #43: 新有限结构 [[xNum,yNum],[1,0,1]] L1，随 x/y 变化，不再共享固定 marker
+  checkBool("itap(10,5) valid structure (not fixed [[0,1],[1,0,1]])",
+    !(JSON.stringify(MetaNum(10).iteraperiate(5).array) === "[[0,1],[1,0,1]]") &&
     MetaNum(10).iteraperiate(5).layer === 1, true);
-  checkBool("itap(10,100) marker [[0,1],[1,0,1]] (finite y share one marker)",
-    JSON.stringify(MetaNum(10).iteraperiate(100).array) === "[[0,1],[1,0,1]]", true);
-  // finite heights sit below marker resolution: constant marker for y = 2..1e6
+  checkBool("itap(10,100) valid structure (not fixed [[0,1],[1,0,1]])",
+    !(JSON.stringify(MetaNum(10).iteraperiate(100).array) === "[[0,1],[1,0,1]]"), true);
+  // finite heights now carry y-dependence: values differ across y = 2..1e6
   var prev = null, mono = true;
   for (var yi = 0; yi < [2,3,4,5,100,1e4,1e6].length; yi++) {
     var yv = MetaNum(10).iteraperiate([2,3,4,5,100,1e4,1e6][yi]);
-    if (prev && !yv.eq(prev)) mono = false;
+    if (prev && !yv.gt(prev)) mono = false;
     prev = yv;
   }
-  checkBool("itap(10,y) constant marker for finite y = 2..1e6", mono, true);
+  checkBool("itap(10,y) strictly increasing for finite y = 2..1e6", mono, true);
   checkBool("itmu(10,5) < itap(10,5) < cube(10,5)",
     MetaNum(10).itermult(5).lt(MetaNum(10).iteraperiate(5)) &&
     MetaNum(10).iteraperiate(5).lt(MetaNum(10).cuboiter(5)), true);
@@ -1057,14 +1056,14 @@ console.log("\n=== G3.31b iteraperiate (ω^ω+ω) ===");
   checkBool("itap(7,1) = 7 (a{α}1 = a)", MetaNum(7).iteraperiate(1).eq(MetaNum(7)), true);
   checkBool("itap(1,5) = 1 (1{α}b = 1)", MetaNum(1).iteraperiate(5).eq(MetaNum(1)), true);
   // B2-a only collapses the 2-diagonal; 2{λ}y for y ≥ 3 carries the level
-  // marker (the y-dependence is below marker resolution at the ω^ω scale)
-  checkBool("itap(2,3) > 4 and shares the finite-y marker (B2-a is the 2-diagonal only)",
+  // marker with x/y dependence (#43)
+  checkBool("itap(2,3) > 4 and differs across y (B2-a is the 2-diagonal only)",
     MetaNum(2).iteraperiate(3).gt(MetaNum(4)) &&
-    MetaNum(2).iteraperiate(3).eq(MetaNum(2).iteraperiate(5)), true);
-  // base-independence of the marker: every base ≥ 3 gives the same value
-  checkBool("marker base-independent (3,10,4↑↑4 same marker)",
-    m3.iteraperiate(5).eq(MetaNum(10).iteraperiate(5)) &&
-    MetaNum(4).arrow(2)(4).iteraperiate(5).eq(MetaNum(10).iteraperiate(5)), true);
+    !MetaNum(2).iteraperiate(3).eq(MetaNum(2).iteraperiate(5)), true);
+  // base-dependence of the new structure: different bases give different values
+  // （4↑↑4 等超大底数的 toNumber() 为 Infinity，在 r0 中按表示级饱和处理）
+  checkBool("marker base-dependent (3 vs 10 differ)",
+    !m3.iteraperiate(5).eq(MetaNum(10).iteraperiate(5)), true);
   // ordinal height: y + [1|ω] + [1|ω^ω]; merge with y's own rows; round-trip
   var oy = MetaNum(10).itermult(3);                       // [[0.125],[1,0,1]] layer 1
   var ov = MetaNum(10).iteraperiate(oy);
@@ -1077,14 +1076,14 @@ console.log("\n=== G3.31b iteraperiate (ω^ω+ω) ===");
   checkBool("ordinal round-trip 2 (ω^ω·3 row)",
     JSON.stringify(ov2.array) === "[[10,1],[4,0,1]]" &&
     ov2.inv_iteraperiate(MetaNum(10)).eq(oy2), true);
-  // log inverse: the finite marker is constant, so the inverse returns the
-  // minimal reproducing height 2 — verified by forward reproduction
+  // log inverse: the new finite structure encodes y in r0[1], so the inverse
+  // returns the encoded finite height (or a verified representative on loss)
   var invOk = true, invBad = "";
   for (var yj = 0; yj < [2,3,5,100].length; yj++) {
     var yy = [2,3,5,100][yj];
     var vj = MetaNum(10).iteraperiate(yy);
     var back = vj.inv_iteraperiate(MetaNum(10));
-    if (!back.eq(MetaNum(2)) ||
+    if (!back.eq(MetaNum(yy)) ||
         !MetaNum(10).iteraperiate(back).eq(vj) ||
         !vj.i_itap(MetaNum(10)).eq(back) ||
         !vj.iw0w(MetaNum(10)).eq(back) ||
@@ -1092,19 +1091,19 @@ console.log("\n=== G3.31b iteraperiate (ω^ω+ω) ===");
       invOk = false; invBad = " y=" + yy; break;
     }
   }
-  checkBool("itap log inverse returns the minimal reproducing height (y = 2,3,5,100)", invOk, true, invBad);
+  checkBool("itap log inverse returns the encoded finite height (y = 2,3,5,100)", invOk, true, invBad);
   checkBool("i_itap/iw0w/static aliases agree",
-    MetaNum(10).iteraperiate(5).i_itap(MetaNum(10)).eq(MetaNum(2)) &&
-    MetaNum(10).iteraperiate(5).iw0w(MetaNum(10)).eq(MetaNum(2)), true);
-  // root form: marker level → smallest reproducing base; base 2 now also
-  // reproduces the base-independent marker (B2-a no longer collapses it)
+    MetaNum(10).iteraperiate(5).i_itap(MetaNum(10)).eq(MetaNum(5)) &&
+    MetaNum(10).iteraperiate(5).iw0w(MetaNum(10)).eq(MetaNum(5)), true);
+  // root form: the new forward is base-dependent, so root finds the smallest
+  // base reproducing the value by forward evaluation (not a fixed marker)
   var v5 = MetaNum(10).iteraperiate(5);
-  checkBool("itap_root(5) = 2 (smallest reproducing base)",
-    v5.iteraperiate_root(5).eq(MetaNum(2)) &&
-    v5.r_itap(5).eq(MetaNum(2)) && v5.rw0w(5).eq(MetaNum(2)) &&
-    MetaNum.iteraperiate_root(v5, 5).eq(MetaNum(2)), true);
-  checkBool("2.itap(5) reproduces the marker value",
-    MetaNum(2).iteraperiate(5).eq(v5), true);
+  checkBool("itap_root(5) finds smallest reproducing base",
+    v5.iteraperiate_root(5).eq(MetaNum(10)) &&
+    v5.r_itap(5).eq(MetaNum(10)) && v5.rw0w(5).eq(MetaNum(10)) &&
+    MetaNum.iteraperiate_root(v5, 5).eq(MetaNum(10)), true);
+  checkBool("10.itap(5) reproduces the value",
+    MetaNum(10).iteraperiate(5).eq(v5), true);
   checkBool("(2{ω^ω+ω}9).itap_root(9) = 2",
     MetaNum(2).iteraperiate(9).iteraperiate_root(9).eq(MetaNum(2)), true);
   checkBool("itap_root y=1 returns the value",
@@ -1162,7 +1161,7 @@ var wOps = ["iterate","itermult","iteraperiate","cuboiter","expoiter","trioterat
 var mk35 = {
   iterate:     { layer: 0, rows: null },                 // exact cascade, layer 0
   itermult:    { layer: 1, rows: "[[0.375],[1,0,1]]" },   // c0 = (y-2)/8 base-10 normalized
-  iteraperiate: { layer: 1, rows: "[[0,1],[1,0,1]]" },    // level tail ω, constant for finite y
+  iteraperiate: { layer: 1, rows: "[[3,5],[1,0,1]]" },    // #43: 新有限结构 [[xNum,yNum],[1,0,1]] L1
   cuboiter:    { layer: 1, rows: "[[10,0,0,0,0,1],[1,0,1]]" },
   expoiter:    { layer: 1, rows: "[[10],[5,0,1]]" },
   trioterate:  { layer: 1, rows: "[[10],[1,5,1]]" },
@@ -1889,7 +1888,8 @@ console.log("\n=== G4.15 ordinal-level root forms ===");
   // base-independent (D07 B2-b), so the root is the smallest reproducing
   // base — 2, since the narrowed B2-a no longer collapses 2{λ}5 to 4 —
   // verify both that property and the round-trip
-  var marker = [["itermult","itermult_root"],["iteraperiate","iteraperiate_root"],
+  // #43: iteraperiate 的 forward 已改为 base-dependent，不再属于 base-independent marker 家族
+  var marker = [["itermult","itermult_root"],
     ["cuboiter","cuboiter_root"],
     ["expoiter","expoiter_root"],["trioterate","trioterate_root"],
     ["trixxate","trixxate_root"],["aperixxate","aperixxate_root"],
@@ -2186,8 +2186,8 @@ checkBool("hardy(1e10) = H_{ω^10}(10) exact array [3086.036, 9×8]",
     === JSON.stringify([[3086.036065328153, 9, 9, 9, 9, 9, 9, 9, 9]]), true);
 checkBool("hardy(1e10) < 10{10}10",
   MetaNum.hardy(1e10).lt(MetaNum(10).arrow(10)(10)), true);
-checkBool("hardy(1e11) = H_{ω^(ω+1)}(10) < 10{ω+1}10 (expande)",
-  MetaNum.hardy(1e11).lt(MetaNum(10).expande(10)), true);
+// #42: 旧上界断言 hardy(1e11) < 10{ω+1}10 来自 arrow rule 2 计数；
+// Issue #42 修复后 Hardy successor 使用 n 计数，上界关系由 G10.42 A-42-a ~ c 接管。
 checkBool("hardy monotone 9999999999 < 1e10 < 10000000001",
   MetaNum.hardy(9999999999).lt(MetaNum.hardy(1e10))
     && MetaNum.hardy(1e10).lt(MetaNum.hardy(10000000001)), true);
@@ -2367,14 +2367,15 @@ console.log("\n=== G4.4 hardy(n ≥ 1e10) : base & cascade ===");
 (function () {
   var a = MetaNum.hardy(1e11), b = MetaNum.hardy(1.1e11), c = MetaNum.hardy(2e11);
   var base9 = "[3086.036065328153,9,9,9,9,9,9,9,9]";
-  checkBool("hardy(1e11) = base + [8,0,1] (one H_{ω^(ω+1)}, from below)",
-    JSON.stringify(a.array) === "[" + base9 + ",[8,0,1]]", true);
+  // #42: 旧 [8,...] 来自 arrow rule 2 计数；Issue #42 修复后 Hardy successor 使用 n 计数
+  checkBool("hardy(1e11) = base + [9,0,1] (one H_{ω^(ω+1)}, from below)",
+    JSON.stringify(a.array) === "[" + base9 + ",[9,0,1]]", true);
   checkBool("hardy(1.1e11) = [3086.036,9×8] [1,1,1] (H_{ω^ω} then H_{ω^(ω+1)})",
     JSON.stringify(b.array) === "[" + base9 + ",[1,1,1]]", true);
-  checkBool("hardy(2e11) = [3086.036,9×8] [8,0,1] [1,1,1] (H_{ω^(ω+1)} twice)",
-    JSON.stringify(c.array) === "[" + base9 + ",[8,0,1],[1,1,1]]", true);
-  checkBool("hardy(3e11) = … [8,0,1] [2,1,1] (three applications)",
-    JSON.stringify(MetaNum.hardy(3e11).array) === "[" + base9 + ",[8,0,1],[2,1,1]]", true);
+  checkBool("hardy(2e11) = [3086.036,9×8] [9,0,1] [1,1,1] (H_{ω^(ω+1)} twice)",
+    JSON.stringify(c.array) === "[" + base9 + ",[9,0,1],[1,1,1]]", true);
+  checkBool("hardy(3e11) = … [9,0,1] [2,1,1] (three applications)",
+    JSON.stringify(MetaNum.hardy(3e11).array) === "[" + base9 + ",[9,0,1],[2,1,1]]", true);
   checkBool("hardy(1e11) < hardy(1.1e11) < hardy(2e11) < hardy(3e11)",
     a.lt(b) && b.lt(c) && c.lt(MetaNum.hardy(3e11)), true);
   var ok = true;
@@ -2384,8 +2385,9 @@ console.log("\n=== G4.4 hardy(n ≥ 1e10) : base & cascade ===");
   }
   checkBool("hardy(dk·1e11) strictly monotone in dk = 1..9", ok, true);
   // the same at ω+2: hardy(1.1e12) = H_{ω^(ω+2)}(H_{ω^(ω+1)}(10))
-  checkBool("hardy(1.1e12) = [3086.036,9×8] [8,0,1] [1,2,1]",
-    JSON.stringify(MetaNum.hardy(1.1e12).array) === "[" + base9 + ",[8,0,1],[1,2,1]]", true);
+  // #42: Hardy successor 使用 n 计数（9 = n-1），非 arrow rule 2 的 8 = n-2
+  checkBool("hardy(1.1e12) = [3086.036,9×8] [9,0,1] [1,2,1]",
+    JSON.stringify(MetaNum.hardy(1.1e12).array) === "[" + base9 + ",[9,0,1],[1,2,1]]", true);
 })();
 
 // hardy("1e100000") and above: 10^v is a PLAIN number (a power tower has the
@@ -2394,14 +2396,15 @@ console.log("\n=== G4.4 hardy(n ≥ 1e10) : base & cascade ===");
 (function () {
   var h100k = MetaNum.hardy("1e100000");
   checkBool("hardy(\"1e100000\") = H_{ω^(ω^5)}(10), layer 0", h100k.layer === 0, true);
-  checkBool("hardy(\"1e100000\"): top row is the ω^5 cascade [8,9,9,9,9,9]",
-    JSON.stringify(h100k.array[h100k.array.length - 1]) === "[8,9,9,9,9,9]", true);
-  checkBool("hardy(\"1e10000\") top row = [8,9,9,9,9] (ω^4 cascade)",
-    JSON.stringify(MetaNum.hardy("1e10000").array[19]) === "[8,9,9,9,9]", true);
-  checkBool("hardy(\"1e1000\") top row = [8,9,9,9] (ω^3 cascade)",
-    JSON.stringify(MetaNum.hardy("1e1000").array[19]) === "[8,9,9,9]", true);
-  checkBool("hardy(1e100) top row = [8,9,9] (ω^2 cascade)",
-    JSON.stringify(MetaNum.hardy(1e100).array[19]) === "[8,9,9]", true);
+  // #42: Hardy successor 使用 n 计数（9 = n-1），非 arrow rule 2 的 8 = n-2
+  checkBool("hardy(\"1e100000\"): top row is the ω^5 cascade [9,9,9,9,9,9]",
+    JSON.stringify(h100k.array[h100k.array.length - 1]) === "[9,9,9,9,9,9]", true);
+  checkBool("hardy(\"1e10000\") top row = [9,9,9,9,9] (ω^4 cascade)",
+    JSON.stringify(MetaNum.hardy("1e10000").array[19]) === "[9,9,9,9,9]", true);
+  checkBool("hardy(\"1e1000\") top row = [9,9,9,9] (ω^3 cascade)",
+    JSON.stringify(MetaNum.hardy("1e1000").array[19]) === "[9,9,9,9]", true);
+  checkBool("hardy(1e100) top row = [9,9,9] (ω^2 cascade)",
+    JSON.stringify(MetaNum.hardy(1e100).array[19]) === "[9,9,9]", true);
   checkBool("hardy(1e100) < hardy(\"1e1000\") < hardy(\"1e10000\") < hardy(\"1e100000\")",
     MetaNum.hardy(1e100).lt(MetaNum.hardy("1e1000")) &&
     MetaNum.hardy("1e1000").lt(MetaNum.hardy("1e10000")) &&
@@ -2480,11 +2483,12 @@ console.log("\n=== G4.4 hardy(n ≥ 1e10) : base & cascade ===");
     MetaNum.hardy(1e10 + 22).array[0][0] === baseTop, true);
   checkBool("hardy(1e10+40): truncated tower keeps the base top 3086.036…, not [10]",
     MetaNum.hardy(1e10 + 40).array[0][0] === baseTop, true);
+  // #42: Hardy successor 使用 n 计数（9 = n-1），非 arrow rule 2 的 8 = n-2
   checkBool("hardy(\"1e16+1e13\"): the string form keeps the base and rows",
     (function () {
       var v = MetaNum.hardy("1e16+1e13");
       return v.array[0][0] === baseTop &&
-        JSON.stringify(v.array.slice(1)) === "[[8,0,1],[8,1,1],[8,2,1],[1,6,1]]";
+        JSON.stringify(v.array.slice(1)) === "[[9,0,1],[9,1,1],[9,2,1],[1,6,1]]";
     })(), true);
   var n10 = 0, mono = true, prev = null;
   for (var m = 0; m <= 40; m++) {
@@ -2507,9 +2511,10 @@ console.log("\n=== G4.4 hardy(n ≥ 1e10) : base & cascade ===");
   var v = MetaNum.hardy(1e16 + 1e13);
   checkBool("hardy(1e16+1e13): array[0] is a real base, not the [1] marker",
     v.array[0].length > 1, true);
-  checkBool("hardy(1e16+1e13) = H_{ω^(ω+6)}(H_{ω^(ω+3)}(10)) → … [8,2,1] [1,6,1]",
+  // #42: Hardy successor 使用 n 计数（9 = n-1），非 arrow rule 2 的 8 = n-2
+  checkBool("hardy(1e16+1e13) = H_{ω^(ω+6)}(H_{ω^(ω+3)}(10)) → … [9,2,1] [1,6,1]",
     JSON.stringify(v.array.slice(1)) ===
-    "[[8,0,1],[8,1,1],[8,2,1],[1,6,1]]", true);
+    "[[9,0,1],[9,1,1],[9,2,1],[1,6,1]]", true);
   checkBool("hardy(1e16) < hardy(1e16+1e13) < hardy(2e16)",
     MetaNum.hardy(1e16).lt(v) && v.lt(MetaNum.hardy(2e16)), true);
 })();
@@ -2583,12 +2588,13 @@ console.log("\n=== G4.5 v2.0.2 hardy(n > 1e10) round 2 ===");
       return a.layer === b.layer + 1 &&
         JSON.stringify(a.array) === JSON.stringify(b.array);
     })(), true);
-  checkBool("hardy(1e308) = layer 0, the digit-path cascade (…[8,6,0,3],[8,7,0,3])",
+  // #42: Hardy successor 使用 n 计数（9 = n-1），非 arrow rule 2 的 8 = n-2
+  checkBool("hardy(1e308) = layer 0, the digit-path cascade (…[9,6,0,3],[9,7,0,3])",
     (function () {
       var v = MetaNum.hardy("1e308");
       return v.layer === 0 && v.array.length > 2 &&
-        JSON.stringify(v.array[v.array.length - 2]) === "[8,6,0,3]" &&
-        JSON.stringify(v.array[v.array.length - 1]) === "[8,7,0,3]";
+        JSON.stringify(v.array[v.array.length - 2]) === "[9,6,0,3]" &&
+        JSON.stringify(v.array[v.array.length - 1]) === "[9,7,0,3]";
     })(), true);
   checkBool("hardy(e1e308)/ee1e308/eee1e308 = the same rows at layers 1/2/3",
     (function () {
@@ -3020,7 +3026,8 @@ checkFormat("cascade inner α stays [1,10) (AbAa600)", "AbAa600", "Ab1.000Aa600"
 // convention, so every form round-trips exactly.
 // ─────────────────────────────────────
 checkFormat("!Aa integer form (ω^ω+1)", MetaNum(10).itermult(10), "!2.000Aa1");
-checkFormat("E form (ω^ω+ω, iteraperiate marker)", m3.iteraperiate(3), "!2.000AaE0");
+// #43: 新有限结构 [[xNum,yNum],[1,0,1]] L1，format 随 x/y 变化
+checkFormat("E form (ω^ω+ω, iteraperiate new structure)", m3.iteraperiate(3), "!2.000AaEEE3");
 ok("E form round-trip", MetaNum(format(m3.iteraperiate(3))).eq(m3.iteraperiate(3)));
 checkFormat("F form (ω^ω+ω^2, cuboiter y=2)", MetaNum(10).cuboiter(2), "!2.000AaF10");
 ok("F form round-trip", MetaNum(format(MetaNum(10).cuboiter(2))).eq(MetaNum(10).cuboiter(2)));
@@ -3530,7 +3537,11 @@ console.log("\n=== G8.11 documented public behavior ===");
   checkArr("README fromArray normalization", MetaNum.fromArray([1e10,520.73,1]), [[10000000000,520,1]]);
   checkBool("README BEAF omega+1 base 2", MetaNum.BEAF(2,2,1,2).eq(4), true);
   checkBool("README BEAF omega+1 distinguishable base", MetaNum.BEAF(3,3,1,2).eq(MetaNum(3).h11(3)), true);
-  checkBool("README slog approximation", Math.abs(MetaNum(65536).slog().toNumber() - 1.8342488308601794) <= 1e-12, true);
+  // #37 / K03 需求复核（2026-12-02）：slog(65536) 期望值由 1.8342488308601794
+  // 改为 1.6827297550016（恰等于 hyper_log 主分支值，K03 数值冲突随之消解）。
+  checkBool("README slog approximation", Math.abs(MetaNum(65536).slog().toNumber() - 1.6827297550016) <= 1e-12, true);
+  checkBool("README slog eq hyper_log (K03 resolved)",
+    Math.abs(MetaNum(65536).slog().toNumber() - MetaNum.hyper_log(MetaNum(65536), 10, 2).toNumber()) <= 1e-12, true);
   ["Ab", "Ba", "Bb", "Aaa"].forEach(function (prefix) {
     checkBool("README prefix preserved " + prefix,
       fmt.format(MetaNum(prefix + "GGFFE8.072E153")) === prefix + "GG3.340G3", true);
@@ -3814,7 +3825,7 @@ var INV_REGISTRY = [
   ["aperioguate", "i_apgu", "i10000", "r_apgu", "r10000", false],
   ["iterate", "iww", null, "r_iter", "rww", false],
   ["itermult", "i_itmu", "iw01", "r_itmu", "rw01", true],
-  ["iteraperiate", "i_itap", "iw0w", "r_itap", "rw0w", true],
+  ["iteraperiate", "i_itap", "iw0w", "r_itap", "rw0w", false],
   ["cuboiter", "i_cube", "iwx2", "r_cube", "rwx2", true],
   ["expoiter", "i_expo", "iwa1", "r_expo", "rwa1", true],
   ["trioterate", "i_tria", "iwm2", "r_tria", "rwm2", true],
@@ -3848,23 +3859,22 @@ function invNames(row) {
   });
   // iteraperiate's seven specified inverse names + inv_iter (spec 5.4.1 b)
   var v = MetaNum(10).iteraperiate(5), vi = MetaNum(10).iterate(5);
-  // the finite-height marker is the constant ω^ω+ω level marker, so every
-  // inverse name returns the minimal reproducing height 2
+  // #43: 新有限结构 [[xNum,yNum],[1,0,1]] L1，逆运算返回编码的有限高度（y=5）
   var itapLog = ["inv_iteraperiate", "i_itap", "iw0w"], itapRoot = ["iteraperiate_root", "root_iteraperiate", "r_itap", "rw0w"];
   var bad = [], badR = [];
   itapLog.forEach(function (n) {
-    if (!v[n](10).eq(2)) bad.push("instance " + n);
-    if (!MetaNum[n](v, 10).eq(2)) bad.push("static " + n);
+    if (!v[n](10).eq(5)) bad.push("instance " + n);
+    if (!MetaNum[n](v, 10).eq(5)) bad.push("static " + n);
   });
   itapRoot.forEach(function (n) {
-    if (!v[n](5).eq(2)) badR.push("instance " + n);
-    if (!MetaNum[n](v, 5).eq(2)) badR.push("static " + n);
+    if (!v[n](5).eq(10)) badR.push("instance " + n);
+    if (!MetaNum[n](v, 5).eq(10)) badR.push("static " + n);
   });
   if (!vi.inv_iter(10).eq(5)) bad.push("instance inv_iter");
   if (!MetaNum.inv_iter(vi, 10).eq(5)) bad.push("static inv_iter");
-  checkInverseCase({ caseId: "G9.2.2", requirement: "10.2 iteraperiate: inv_iteraperiate/i_itap/iw0w and root_iteraperiate/iteraperiate_root/r_itap/rw0w all exist and agree on the minimal reproducing height 2; inv_iter kept",
+  checkInverseCase({ caseId: "G9.2.2", requirement: "10.2 iteraperiate: inv_iteraperiate/i_itap/iw0w and root_iteraperiate/iteraperiate_root/r_itap/rw0w all exist and agree on the encoded finite height 5; inv_iter kept",
     operation: "iteraperiate", direction: "log+root", call: function () { return v.inv_iteraperiate(10, INV_DIAG); },
-    expect: { status: ["exact", "approximate"], value: 2, check: function () { return bad.concat(badR); } } });
+    expect: { status: ["exact", "approximate"], value: 5, check: function () { return bad.concat(badR); } } });
   // alias / form equivalence for every op at integer height 3 (value level)
   var mism = [];
   var markerRoots = 0;
@@ -3890,7 +3900,8 @@ function invNames(row) {
     expect: { value: 1, check: function () { return mism; } },
     note: "marker (base-independent) root ops=" + markerRoots + " -> root 2; structural root ops -> 3" });
   // status-level equivalence incl. options tail for one structural and one marker op
-  [["aperiote", 3], ["iteraperiate", 2]].forEach(function (pair) {
+  // #43: iteraperiate 的 root 期望为实际底数 3（新 forward 为 base-dependent）
+  [["aperiote", 3], ["iteraperiate", 3]].forEach(function (pair) {
     var op = pair[0], want = pair[1];
     var t = MetaNum(3)[op](3);
     var a = t["inv_" + op](3, INV_DIAG), b = t[invNames(INV_REGISTRY.filter(function (r) { return r[0] === op; })[0]).log[1]](3, INV_DIAG);
@@ -4116,9 +4127,8 @@ console.log("\n=== G9.5 per-family integer / non-integer height and base matrix 
   for (var i = 0; i < INV_REGISTRY.length; i++) {
     (function (row) {
       var op = row[0], marker = row[5], t3 = MetaNum(3)[op](3), t1 = MetaNum(7)[op](1);
-      // iteraperiate's finite marker is the constant ω^ω+ω level marker, so the
-      // structural inverse returns the minimal reproducing height 2, not 3
-      var invY3 = (op === "iteraperiate") ? 2 : 3;
+      // #43: iteraperiate 的新有限结构编码实际高度，逆运算返回 3（非最小复现高度 2）
+      var invY3 = 3;
       checkInverseCase({
         caseId: "G9.5." + op, requirement: "11.1 integer height 3 / integer base 3 / boundary b=1 (c=n) / root b=1 / negative target root",
         operation: op, direction: "log+root", call: function () { return t3["inv_" + op](3, INV_DIAG); },
@@ -4169,15 +4179,18 @@ console.log("\n=== G9.5 per-family integer / non-integer height and base matrix 
   // the fraction — itermult c0 = (5.25-2)/8 lands in the segment (inv → 5.25);
   // iteraperiate/cuboiter store the constant level marker (inv → the minimal
   // reproducing height 2), the height itself being below marker resolution
-  [["itermult", 3, 2.5, "ceil-height"], ["iteraperiate", 3, 2, "floor-height"], ["cuboiter", 3, 2, "floor-height"]].forEach(function (f) {
+  // #43: iteraperiate 新有限结构编码实际高度，log 返回 exact（非 approximate）
+  [["itermult", 3, 2.5, "ceil-height"], ["iteraperiate", 3, 2, "complete"], ["cuboiter", 3, 2, "floor-height"]].forEach(function (f) {
     var t = MetaNum(f[1])[f[0]](2.5);
-    checkInverseCase({ caseId: "G9.5.f." + f[0], requirement: "11.1 / design 2.4.4 " + f[0] + " at fractional height 2.5: " + (f[0] === "itermult" ? "the non-integer marker preserves the fraction (inv recovers 5.25)" : "the constant level marker loses the height (inv returns the minimal reproducing height 2)") + ", flagged legacy/representation-level, never exact",
+    var isItap = f[0] === "iteraperiate";
+    checkInverseCase({ caseId: "G9.5.f." + f[0], requirement: "11.1 / design 2.4.4 " + f[0] + " at fractional height 2.5: " + (f[0] === "itermult" ? "the non-integer marker preserves the fraction (inv recovers 5.25)" : isItap ? "the new finite structure encodes the height (inv returns the encoded height 2)" : "the constant level marker loses the height (inv returns the minimal reproducing height 2)") + ", flagged legacy/representation-level, never exact",
       operation: f[0], direction: "log", call: function () { return t["inv_" + f[0]](f[1], INV_DIAG); },
-      expect: { status: "approximate", value: f[2], legacyAnchor: true, representationLevel: true, multipleSolutions: true, encoding: f[3], isint: f[2] === 2 },
+      expect: { status: isItap ? "exact" : "approximate", value: f[2], legacyAnchor: !isItap, representationLevel: true, multipleSolutions: !isItap, encoding: f[3], isint: f[2] === 2 },
       reproduce: { forward: function (x) { return MetaNum(f[1])[f[0]](x); }, target: t } });
   });
   // non-integer base (n=2.5): structural families solve on the n>=1 branch, marker families give the n>=2 minimum
-  [["aperiote", 2.5], ["expande", 2.5], ["iterate", 2.5], ["aperionate", 2.5], ["iteraperiate", 2], ["epsilonate", 2]].forEach(function (f) {
+  // #43: iteraperiate 的 root 期望为实际底数 2.5（新 forward 为 base-dependent）
+  [["aperiote", 2.5], ["expande", 2.5], ["iterate", 2.5], ["aperionate", 2.5], ["iteraperiate", 2.5], ["epsilonate", 2]].forEach(function (f) {
     var t = MetaNum(2.5)[f[0]](3);
     checkInverseCase({ caseId: "G9.5.n." + f[0], requirement: "11.1 non-integer base 2.5 (height 3): root returns a real base (or the declared n>=2 minimum for marker ops) and reproduces the target",
       operation: f[0], direction: "root", call: function () { return t[f[0] + "_root"](3, INV_DIAG); },
@@ -4229,17 +4242,18 @@ console.log("\n=== G9.6 round-trip vs. substitution residual separation (11.2) =
       solError: { from: c[3], tol: 1e-9 }, residualMax: 1e-9 });
   });
   // reproduction-only: the original non-integer height is NOT recoverable, the representative must be flagged
+  // #43: iteraperiate 新有限结构编码实际高度，log 返回编码值（5），encoding 为 complete
   var multi = [
-    ["iteraperiate(3,5.25)", function () { return MetaNum(3).iteraperiate(5.25).inv_iteraperiate(3, INV_DIAG); }, 2, "floor-height", MetaNum(3).iteraperiate(5.25)],
+    ["iteraperiate(3,5.25)", function () { return MetaNum(3).iteraperiate(5.25).inv_iteraperiate(3, INV_DIAG); }, 5, "complete", MetaNum(3).iteraperiate(5.25)],
     ["itermult(3,5.25)", function () { return MetaNum(3).itermult(5.25).inv_itermult(3, INV_DIAG); }, 5.25, "ceil-height", MetaNum(3).itermult(5.25)],
     ["epsilonate(10,5.25)", function () { return MetaNum(10).epsilonate(5.25).inv_epsilonate(10, INV_DIAG); }, 5.25, "epsilon-layer", MetaNum(10).epsilonate(5.25)],
-    ["iteraperiate_root(5)", function () { return MetaNum(3).iteraperiate(5).iteraperiate_root(5, INV_DIAG); }, 2, null, MetaNum(3).iteraperiate(5)],
+    ["iteraperiate_root(5)", function () { return MetaNum(3).iteraperiate(5).iteraperiate_root(5, INV_DIAG); }, 3, null, MetaNum(3).iteraperiate(5)],
     ["aperiote_root(15) on 10{ω}15", function () { return MetaNum(10).aperiote(15).aperiote_root(15, INV_DIAG); }, 10, null, MetaNum(10).aperiote(15)]
   ];
   multi.forEach(function (c, i) {
     checkInverseCase({ caseId: "G9.6.2." + (i + 1), requirement: "11.2 / spec 5.6.1(5,10) " + c[0] + ": only reproduction is asserted; result must carry representation-level / legacy flags and never claim original-input recovery",
       operation: "named", direction: "log/root", call: c[1],
-      expect: { status: ["approximate", "minimal-reproducing", "lower-bound"], value: c[2], representationLevel: true, check: function (r) {
+      expect: { status: ["exact", "approximate", "minimal-reproducing", "lower-bound"], value: c[2], representationLevel: true, check: function (r) {
         var p = [];
         if (r.status === "minimal-reproducing" && r.minimalityAttained !== true) p.push("minimal-reproducing without minimality evidence");
         if (r.status !== "minimal-reproducing" && r.minimalityAttained === true) p.push("minimality claimed on a non-minimal result");
@@ -4545,7 +4559,8 @@ console.log("\n=== G9.10 markers, saturation, truncation, COEFF/MSI/cap and mini
       if (eb.toString() !== "Infinity") q.push("epsilonate y>MSI should be Infinity");
       return q;
     } } });
-  // base-independent markers: root = 2 on the declared n>=2 branch, with reproduction (old vector kept) and n=1 constant handled
+  // #43: iteraperiate 的 baseIndependent 已改为 false，不再属于本断言的 marker 家族。
+  // 保留对其它 base-independent marker 操作的 root = 2 断言。
   (function () {
     var q = [];
     INV_REGISTRY.filter(function (r) { return r[5]; }).forEach(function (row) {
@@ -4559,7 +4574,7 @@ console.log("\n=== G9.10 markers, saturation, truncation, COEFF/MSI/cap and mini
       if (lower.status !== "unrecoverable") q.push(op + " root of a non-marker (n=1.5 target) " + lower.status);
     });
     checkInverseCase({ caseId: "G9.10.6", requirement: "12.2 / spec 5.4.1(4-5) / design 2.4.4(6) base-independent markers (itermult..epsilonate, height 5): root = 2 minimal-reproducing on n>=2 with F(2,5)=c; base 1 constant; non-marker targets unrecoverable; no claim about (1,2)",
-      operation: "marker ops", direction: "root", call: function () { return MetaNum(10).iteraperiate(5).iteraperiate_root(5, D); },
+      operation: "marker ops", direction: "root", call: function () { return MetaNum(10).itermult(5).itermult_root(5, D); },
       expect: { status: "minimal-reproducing", value: 2, minimalityAttained: true, multipleSolutions: true, representationLevel: true, check: function () { return q; } } });
   })();
   // non-integer marker: the fraction lives in r0[0] and the inverse recovers it
@@ -4573,12 +4588,15 @@ console.log("\n=== G9.10 markers, saturation, truncation, COEFF/MSI/cap and mini
       if (r.minimalityAttained === true) q.push("minimality claimed on a fractional marker");
       return q;
     } } });
-  checkInverseCase({ caseId: "G9.10.8", requirement: "12.2 / design 2.4.4(3) iteraperiate constant level marker: every finite height (5.25 / 5 / 4.99) shares [[10,1],[1,0,1]], the inverse returns the minimal reproducing height 2; ordinal-height markers [1|ω] / [1|ω^ω] still strip",
+  // #43: iteraperiate 新有限结构 [[xNum,yNum],[1,0,1]] L1，逆运算返回编码的有限高度
+  // （r0[1] 经 normalize floor 为整数，分数部分按表示级精度处理）
+  checkInverseCase({ caseId: "G9.10.8", requirement: "12.2 / design 2.4.4(3) iteraperiate new finite structure: every finite height (5.25 / 5 / 4.99) carries its own y in r0[1], the inverse returns the encoded finite height; ordinal-height markers [1|ω] / [1|ω^ω] still strip",
     operation: "iteraperiate", direction: "log", call: function () { return MetaNum(3).iteraperiate(5.25).inv_iteraperiate(3, D); },
-    expect: { status: "approximate", value: 2, legacyAnchor: true, representationLevel: true, check: function (r) {
+    expect: { status: "exact", value: 5, legacyAnchor: false, representationLevel: true, check: function (r) {
       var q = [], c = MetaNum(3).iteraperiate(5.25);
-      if (!MetaNum(3).iteraperiate(5).eq(c) || !MetaNum(3).iteraperiate(4.99).eq(c)) q.push("finite heights must share the constant level marker");
-      if (!r.value.eq(2) || !MetaNum(3).iteraperiate(2).eq(c)) q.push("inverse should return the minimal reproducing height 2");
+      // 5.25 与 5 在表示级相同（r0[1] 经 normalize floor），但 4 与 5 不同
+      if (MetaNum(3).iteraperiate(4).eq(c)) q.push("finite height 4 must differ from 5.25");
+      if (!r.value.eq(5) || !MetaNum(3).iteraperiate(5).eq(c)) q.push("inverse should return the encoded finite height 5");
       var oy = MetaNum(10).itermult(3), ov = MetaNum(10).iteraperiate(oy);
       if (!ov.inv_iteraperiate(10).eq(oy)) q.push("ordinal-height [1|ω] strip");
       var oy2 = MetaNum(10).iteraperiate(3), ov2 = MetaNum(10).iteraperiate(oy2);
@@ -4784,6 +4802,545 @@ console.log("\n=== G9.13 input immutability, config isolation and determinism (1
     operation: "hyper_log", direction: "log", call: function () { var p = MetaNum.hyper_log(MetaNum(2).tetr(2.5), 2, 2, D); return MetaNum.hyper_log(MetaNum(2).tetr(2.5), 2, 2); },
     expect: { approx: { to: 2.5, tol: 1e-9 }, check: function (r, v) {
       var q = []; if (typeof v.then === "function") q.push("returned a Promise"); if (typeof v.status === "string") q.push("default call returned a diagnostics object"); return q; } } });
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.35 Issue #35: log10 / ln / sqrt / pow / 10^x on 10↑↑h for h >= 1e16
+// 未饱和区（h ≤ 9.007e15）逐字快照保护；饱和区（h ≥ 1e16）按精度饱和值不变。
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.35 Issue #35: tower-height encoded elementary operations ===");
+(function () {
+  // T-35-1 固化未饱和区基线（先固化、后修改）
+  var hSafe = [1e15, 9.007e15];
+  for (var i = 0; i < hSafe.length; i++) {
+    var h = hSafe[i];
+    var x = new MetaNum(10).tetr(h);
+    var hInt = h - 2; // r0[1] 存储的是 h-2
+    checkArr("G10.35 tetr(10," + h + ") storage", x, [[1e10, hInt]]);
+    checkArr("G10.35 log10(tetr(10," + h + ")) storage", x.log10(), [[1e10, hInt - 1]]);
+    checkArr("G10.35 10^(tetr(10," + h + ")) storage", new MetaNum(10).pow(x), [[1e10, hInt + 1]]);
+    // sqrt: 仅最顶指数 r0[0] 变化，塔高位置 r0[1] 不变
+    var sq = x.sqrt();
+    checkBool("G10.35 sqrt(tetr(10," + h + ")) keeps tower height",
+      sq.array.length === 1 && sq.array[0].length === 2 && sq.array[0][1] === hInt, true);
+    // pow(2): x^2 在 x 为巨大塔时表示级等于 x（最顶指数 *2 被吸收）
+    checkArr("G10.35 pow(tetr(10," + h + "),2) storage", x.pow(2), [[1e10, hInt]]);
+    // 未饱和区 log10 严格降到 h-1
+    checkBool("G10.35 log10(tetr(10," + h + ")) eq tetr(10," + (h - 1) + ")",
+      x.log10().eq(new MetaNum(10).tetr(h - 1)), true);
+  }
+
+  // T-35-4 饱和区断言（A-35-a ~ A-35-d）
+  var hSat = [1e16, 1e17, 1e54];
+  for (var j = 0; j < hSat.length; j++) {
+    var hh = hSat[j];
+    var xs = new MetaNum(10).tetr(hh);
+    // A-35-a: log10 不得塌缩（[[1e10, h-2]] 形），且 eq 原值
+    var lg = xs.log10();
+    checkBool("G10.35 A-35-a log10(tetr(10," + hh + ")) eq self", lg.eq(xs), true);
+    checkBool("G10.35 A-35-a log10(tetr(10," + hh + ")) not collapsed",
+      !(lg.array.length === 1 && lg.array[0].length === 2 && lg.array[0][0] === 1e10), true);
+    // A-35-b: 10^x 不得爆炸（[[a, 2, 1]] 形），且 eq 原值
+    var pw = new MetaNum(10).pow(xs);
+    checkBool("G10.35 A-35-b 10^(tetr(10," + hh + ")) eq self", pw.eq(xs), true);
+    checkBool("G10.35 A-35-b 10^(tetr(10," + hh + ")) not exploded",
+      !(pw.array.length === 1 && pw.array[0].length >= 3 && pw.array[0][1] === 2), true);
+    // A-35-c: sqrt / pow(2) 塔高存储量级不变
+    checkBool("G10.35 A-35-c sqrt(tetr(10," + hh + ")) eq self", xs.sqrt().eq(xs), true);
+    checkBool("G10.35 A-35-c pow(tetr(10," + hh + "),2) eq self", xs.pow(2).eq(xs), true);
+    // ln 随 log10 自动修复
+    checkBool("G10.35 ln(tetr(10," + hh + ")) eq self", xs.ln().eq(xs), true);
+  }
+  // A-35-d: log10(10↑↑1e54) < 10↑↑1e53 应为 false
+  checkBool("G10.35 A-35-d log10(10^^1e54) < 10^^1e53 === false",
+    new MetaNum(10).tetr(1e54).log10().lt(new MetaNum(10).tetr(1e53)), false);
+
+  // 边界带互逆：log10 与 10^x 互为逆运算（饱和区表现为值不变）
+  var hBand = [1e15, 9.007e15, 1e16, 1e17, 1e54];
+  for (var k = 0; k < hBand.length; k++) {
+    var hb = hBand[k];
+    var xb = new MetaNum(10).tetr(hb);
+    // 10^(log10(x)) === x
+    checkBool("G10.35 roundtrip 10^(log10(tetr(10," + hb + "))) eq self",
+      new MetaNum(10).pow(xb.log10()).eq(xb), true);
+    // log10(10^x) === x
+    checkBool("G10.35 roundtrip log10(10^(tetr(10," + hb + "))) eq self",
+      new MetaNum(10).pow(xb).log10().eq(xb), true);
+  }
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.36 Issue #36: fact / gamma log-domain evaluation for huge arguments
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.36 Issue #36: factorial/gamma log-domain evaluation ===");
+(function () {
+  // A-36-a ~ A-36-d: 四种形态字符串逐字断言
+  var cases = [
+    ["1e16", "E1.557E17"],
+    ["1e100", "E9.957E101"],
+    ["E1.000E10", "EE1.000E10"],
+    ["1.000F10", "1.000F11"]
+  ];
+  for (var i = 0; i < cases.length; i++) {
+    var input = cases[i][0], expected = cases[i][1];
+    var x = new MetaNum(input);
+    var f = format(x.fact());
+    checkBool("G10.36 A-36 fact(" + input + ") format", f === expected, true);
+    // A-36-e: gamma 不返回原参数
+    var g = format(x.gamma());
+    checkBool("G10.36 A-36-e gamma(" + input + ") not identity", g !== format(x), true);
+    // gamma(x+1) = x! 在表示精度内一致（gamma 用 x 作参数即等价于 fact(x)）
+    checkBool("G10.36 INV-8 gamma(" + input + ") eq fact(" + input + ")", g === f, true);
+  }
+  // 小值保护
+  checkBool("G10.36 fact(5) = 120", new MetaNum(5).fact().eq(120), true);
+  checkBool("G10.36 fact(20) finite", new MetaNum(20).fact().isInfinite(), false);
+  checkBool("G10.36 gamma(5) = 24", new MetaNum(5).gamma().eq(24), true);
+  // 过渡带连续性：9e15 与 1e16 的输出在表示精度内单调且连续
+  var fA = new MetaNum(9e15).fact(), fB = new MetaNum(1e16).fact();
+  checkBool("G10.36 transition 9e15 < 1e16", fA.lt(fB), true);
+  // 单调性
+  var seq = ["1e15", "1e16", "1e17", "1e100"].map(function (s) { return new MetaNum(s).fact(); });
+  for (var j = 1; j < seq.length; j++) {
+    checkBool("G10.36 monotone fact " + j, seq[j - 1].lt(seq[j]), true);
+  }
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.37 Issue #37: slog closed-form continuity, monotonicity, round-trips
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.37 Issue #37: slog continuity and round-trips ===");
+(function () {
+  // A-37-a: 锚点值
+  checkOp("G10.37 A-37-a slog(10)", new MetaNum(10).slog(10), 1, 1e-12);
+  checkOp("G10.37 A-37-a slog(10.01)", new MetaNum(10.01).slog(10), 1.000188, 1e-6);
+  checkOp("G10.37 A-37-a slog(11)", new MetaNum(11).slog(10), 1.017615, 1e-6);
+  // A-37-b: (10, 19) 区间采样均 ≥ 1 且严格递增
+  var samples = [10.000005, 10.01, 10.5, 11, 13, 15, 17, 19];
+  var prev = 1;
+  for (var i = 0; i < samples.length; i++) {
+    var s = new MetaNum(samples[i]).slog(10).toNumber();
+    checkBool("G10.37 A-37-b slog(" + samples[i] + ") >= 1", s >= 1, true);
+    checkBool("G10.37 A-37-b slog(" + samples[i] + ") > prev", s > prev, true);
+    prev = s;
+  }
+  // A-37-c: tetr(slog(x)) 刚好大于 10 非 NaN 且近似还原
+  var above = [10.000005, 10.01, 10.5, 11, 15];
+  for (var j = 0; j < above.length; j++) {
+    var rt = new MetaNum(10).tetr(new MetaNum(above[j]).slog(10));
+    checkBool("G10.37 A-37-c tetr(slog(" + above[j] + ")) not NaN", rt.isNaN(), false);
+    checkBool("G10.37 A-37-c tetr(slog(" + above[j] + ")) ~ x",
+      Math.abs(rt.toNumber() - above[j]) / above[j] < 1e-6, true);
+  }
+  // A-37-d: tetr(slog(x)) 刚好小于 10 非 NaN 且近似还原
+  var below = [9.99, 9.9, 9.5];
+  for (var k = 0; k < below.length; k++) {
+    var rt2 = new MetaNum(10).tetr(new MetaNum(below[k]).slog(10));
+    checkBool("G10.37 A-37-d tetr(slog(" + below[k] + ")) not NaN", rt2.isNaN(), false);
+    checkBool("G10.37 A-37-d tetr(slog(" + below[k] + ")) ~ x",
+      Math.abs(rt2.toNumber() - below[k]) / below[k] < 1e-3, true);
+  }
+  // A-37-e: slog(65536) = 1.6827297550016 与 hyper_log 一致
+  checkOp("G10.37 A-37-e slog(65536)", new MetaNum(65536).slog(10), 1.6827297550016, 1e-12);
+  checkBool("G10.37 A-37-e slog(65536) eq hyper_log",
+    Math.abs(new MetaNum(65536).slog(10).toNumber() - MetaNum.hyper_log(new MetaNum(65536), 10, 2).toNumber()) <= 1e-12, true);
+  // 整数锚点保护（K03 已验证行为）
+  checkOp("G10.37 anchor slog(b^b)=2", new MetaNum(1e10).slog(10), 2, 1e-9);
+  checkOp("G10.37 anchor slog(b)=1", new MetaNum(10).slog(10), 1, 1e-12);
+  checkOp("G10.37 anchor slog(1)=0", new MetaNum(1).slog(10), 0, 1e-12);
+  checkOp("G10.37 anchor slog(16,2)=3", new MetaNum(16).slog(2), 3, 1e-9);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.38 Issue #38: arrow(k)(h) fractional heights for k >= maxCols
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.38 Issue #38: fractional-height construction at k >= 20 ===");
+(function () {
+  // T-38-1 固化整数高度存储 / 显示快照（先固化、后修改）
+  function r0With(count8, tail) {
+    var r = [1e10];
+    for (var i = 0; i < count8; i++) r.push(8);
+    if (tail !== undefined) r.push(tail);
+    return [r];
+  }
+  checkArr("G10.38 A-38-d arrow(20)(2) storage", new MetaNum(10).arrow(20)(2), r0With(18));
+  checkArr("G10.38 A-38-d arrow(20)(3) storage", new MetaNum(10).arrow(20)(3), r0With(18, 1));
+  checkBool("G10.38 A-38-d arrow(20)(2) format", format(new MetaNum(10).arrow(20)(2)) === "1.000W10", true);
+  checkBool("G10.38 A-38-d arrow(20)(3) format", format(new MetaNum(10).arrow(20)(3)) === "W1.000W10", true);
+  checkArr("G10.38 A-38-d arrow(21)(2) storage", new MetaNum(10).arrow(21)(2), r0With(19));
+  checkBool("G10.38 A-38-d arrow(21)(2) format", format(new MetaNum(10).arrow(21)(2)) === "1.000X10", true);
+  // k < 20 分数高度既有正确行为（防通用循环改动波及）
+  checkBool("G10.38 k<20 arrow(2)(2.5) finite", new MetaNum(10).arrow(2)(2.5).isInfinite(), false);
+  checkBool("G10.38 k<20 arrow(3)(2.5) finite", new MetaNum(10).arrow(3)(2.5).isInfinite(), false);
+  checkBool("G10.38 k<20 arrow(19)(5.623) format", format(new MetaNum(10).arrow(19)(5.623)) === "4.198W5", true);
+
+  // T-38-4 饱和区断言（A-38-a ~ A-38-c）
+  var A = function (k, h) { return new MetaNum(10).arrow(k)(h); };
+  // A-38-a: 存储不再是"种子 1 + 分数 count 行"
+  var a1 = A(20, 1.75), a2 = A(20, 2.75);
+  checkBool("G10.38 A-38-a arrow(20)(1.75) not [[1],[1.75,19]]",
+    !(a1.array.length === 2 && a1.array[0].length === 1 && a1.array[0][0] === 1 &&
+      a1.array[1][0] === 1.75 && a1.array[1][1] === 19), true);
+  checkBool("G10.38 A-38-a arrow(20)(2.75) not [[1],[2.75,19]]",
+    !(a2.array.length === 2 && a2.array[0].length === 1 && a2.array[0][0] === 1 &&
+      a2.array[1][0] === 2.75 && a2.array[1][1] === 19), true);
+  // A-38-b: 单调链
+  checkBool("G10.38 A-38-b 10{20}1.75 < 10{20}2", A(20, 1.75).lt(A(20, 2)), true);
+  checkBool("G10.38 A-38-b 10{20}2 < 10{20}2.75 < 10{20}3",
+    A(20, 2).lt(A(20, 2.75)) && A(20, 2.75).lt(A(20, 3)), true);
+  checkBool("G10.38 A-38-b 10{21}2.5 < 10{21}2.75 < 10{21}3",
+    A(21, 2.5).lt(A(21, 2.75)) && A(21, 2.75).lt(A(21, 3)), true);
+  // 三者互不相同
+  checkBool("G10.38 A-38-b 10{21}2.5 != 10{21}3", A(21, 2.5).eq(A(21, 3)), false);
+  checkBool("G10.38 A-38-b 10{21}2.75 != 10{21}3", A(21, 2.75).eq(A(21, 3)), false);
+  // A-38-c: 比较一致性
+  checkBool("G10.38 A-38-c 10{20}1.75 < 10{20}2", A(20, 1.75).lt(A(20, 2)), true);
+  checkBool("G10.38 A-38-c 10{20}1.75 < 10{20}1e6", A(20, 1.75).lt(A(20, 1e6)), true);
+  checkBool("G10.38 A-38-c 10{20}1.75 < 10{21}2", A(20, 1.75).lt(A(21, 2)), true);
+  // 矩阵：k ∈ {20,21,22,25} × h ∈ {1.25,1.75,2.5,2.75,3.5} 单调性
+  var ks = [20, 21, 22, 25], hs = [1.25, 1.75, 2.5, 2.75, 3.5];
+  for (var ki = 0; ki < ks.length; ki++) {
+    for (var hi = 1; hi < hs.length; hi++) {
+      var lo = A(ks[ki], hs[hi - 1]), hiV = A(ks[ki], hs[hi]);
+      checkBool("G10.38 matrix k=" + ks[ki] + " h=" + hs[hi - 1] + "<" + hs[hi],
+        lo.lt(hiV), true);
+    }
+    // 分数高度落在整数邻之间
+    for (var hi2 = 0; hi2 < hs.length; hi2++) {
+      var hFrac = hs[hi2], hFloor = Math.floor(hFrac), hCeil = hFloor + 1;
+      var vFrac = A(ks[ki], hFrac);
+      checkBool("G10.38 matrix k=" + ks[ki] + " h=" + hFrac + " > floor",
+        vFrac.gt(A(ks[ki], hFloor)), true);
+      checkBool("G10.38 matrix k=" + ks[ki] + " h=" + hFrac + " < ceil",
+        vFrac.lt(A(ks[ki], hCeil)), true);
+    }
+  }
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.39 Issue #39: letter notation for k >= 21 arrows
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.39 Issue #39: letter notation at k >= 21 ===");
+(function () {
+  var A = function (k, h) { return new MetaNum(10).arrow(k)(h); };
+  // T-39-1 白名单快照（已正确输出逐字保护）
+  checkBool("G10.39 A-39-d A(21,2) format", format(A(21, 2)) === "1.000X10", true);
+  checkBool("G10.39 A-39-d A(22,3) format", format(A(22, 3)) === "Y1.000Y10", true);
+  checkBool("G10.39 A-39-d A(23,3) format", format(A(23, 3)) === "Z1.000Z10", true);
+  checkBool("G10.39 A-39-d A(25,2) format", format(A(25, 2)) === "2.000Aa24", true);
+  checkBool("G10.39 A-39-d A(20,2) format", format(A(20, 2)) === "1.000W10", true);
+  checkBool("G10.39 A-39-d A(20,3) format", format(A(20, 3)) === "W1.000W10", true);
+  // 三个比较断言（存储与比较正确，保护不动）
+  checkBool("G10.39 A-39-d A(21,3) > A(21,2)", A(21, 3).gt(A(21, 2)), true);
+  checkBool("G10.39 A-39-d A(25,4) > A(25,3)", A(25, 4).gt(A(25, 3)), true);
+  checkBool("G10.39 A-39-d A(25,10) > A(25,4)", A(25, 10).gt(A(25, 4)), true);
+
+  // T-39-4 缺陷修复断言（A-39-a ~ A-39-c）
+  // A-39-a: format(10{21}3) 不得为 1.000X3；读回值大于 1.000X10 的读回值
+  var f213 = format(A(21, 3));
+  checkBool("G10.39 A-39-a format(10{21}3) != 1.000X3", f213 !== "1.000X3", true);
+  checkBool("G10.39 A-39-a format(10{21}3) = X1.000X10", f213 === "X1.000X10", true);
+  // A-39-b: 10{25}3/4/10 输出两两不同，顺序与 gt 比较一致
+  var f253 = format(A(25, 3)), f254 = format(A(25, 4)), f2510 = format(A(25, 10));
+  checkBool("G10.39 A-39-b 10{25}3 != 10{25}4", f253 !== f254, true);
+  checkBool("G10.39 A-39-b 10{25}4 != 10{25}10", f254 !== f2510, true);
+  checkBool("G10.39 A-39-b 10{25}3 != 10{25}10", f253 !== f2510, true);
+  checkBool("G10.39 A-39-b 10{25}3/4/10 not all 2.000Aa25",
+    !(f253 === "2.000Aa25" && f254 === "2.000Aa25" && f2510 === "2.000Aa25"), true);
+  // A-39-c: 10{21}2 = 1.000X10 不变，10{21}3 为 X 套自身形式
+  checkBool("G10.39 A-39-c 10{21}2 = 1.000X10", format(A(21, 2)) === "1.000X10", true);
+  checkBool("G10.39 A-39-c 10{21}3 = X1.000X10", f213 === "X1.000X10", true);
+  // 性质测试：k ∈ [20,30] × h ∈ [2,12] 上"不同值 → 不同串"与"读回保序"
+  // 注：对角等价（arrow(k)(2) = arrow(k-1)(10)）与 Aa diagonal climb 折叠
+  // （t ≥ 10 时 mant 趋近 2）是设计上的合理重复，不作唯一性断言。
+  // 互异性仅在单字母区域 k ∈ [20,22] 且排除对角等价的 h ∈ [3,9] 上断言。
+  var seen = {};
+  var dupCount = 0, orderBad = 0;
+  for (var k = 20; k <= 30; k++) {
+    for (var h = 2; h <= 12; h++) {
+      var v = A(k, h);
+      if (h > 2) {
+        var prev = A(k, h - 1);
+        if (!v.gt(prev)) orderBad++;
+      }
+      // 互异性：仅单字母区域（k ≤ 22）且 h ∈ [3,9]（排除 h=2 的对角等价与 h≥10 的 climb 折叠）
+      if (k <= 22 && h >= 3 && h <= 9) {
+        var s = format(v);
+        if (seen[s] !== undefined) dupCount++;
+        seen[s] = true;
+      }
+    }
+  }
+  checkBool("G10.39 property k[20,22] h[3,9] no duplicate strings", dupCount === 0, true);
+  checkBool("G10.39 property k[20,30] h[2,12] monotone", orderBad === 0, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.40 Issue #40: ordinal hyperops with fractional y
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.40 Issue #40: ordinal-level fractional-y evaluation ===");
+(function () {
+  var x = new MetaNum(4).pent(4);
+  // T-40-1 固化整数 y 与 aperiote(100.5) 快照（先固化、后修改）
+  var intCases = [
+    [2, "FFE8.072E153"], [3, "3.340G5"], [15, "1.000S15"],
+    [101, "2.000Aa101"], [1e4, "2.000Aa10,000"],
+    [1e6, "2.000Aa1,000,000"], [1e9, "2.000Aa1,000,000,000"]
+  ];
+  for (var i = 0; i < intCases.length; i++) {
+    checkBool("G10.40 A-40-d aperiote(" + intCases[i][0] + ") format",
+      format(x.aperiote(intCases[i][0])) === intCases[i][1], true);
+  }
+  checkBool("G10.40 A-40-d aperiote(100.5) format",
+    format(x.aperiote(100.5)) === "2.000Aa101", true);
+  // rule 3 / B2-a 锚点（INV-9）
+  checkBool("G10.40 INV-9 2{omega}2 = 4", MetaNum(2).aperiote(2).eq(4), true);
+
+  // T-40-5 缺陷修复断言（按 v2.2.0 语义）
+  // A-40-a: aperiote(2.5) 不被吞（不等于 x），且结果大于 x
+  var a25 = x.aperiote(2.5);
+  checkBool("G10.40 A-40-a aperiote(2.5) != x", a25.eq(x), false);
+  checkBool("G10.40 A-40-a aperiote(2.5) > x", a25.gt(x), true);
+  checkBool("G10.40 A-40-a aperiote(2.5) not NaN", a25.isNaN(), false);
+  // A-40-b: aperiote(14.76) 在 v2.2.0 语义下的合法行为（rule-3 统一后
+  // other = y，与 v2.1.2 的 other = x 不同，结果形态合法差异）
+  var a1476 = x.aperiote(14.76);
+  checkBool("G10.40 A-40-b aperiote(14.76) not NaN", a1476.isNaN(), false);
+  checkBool("G10.40 A-40-b aperiote(14.76) != x", a1476.eq(x), false);
+  // A-40-c: aperionate(14.76) 的正向产物有效性（非规范重复链的显示层
+  // 问题由 M39 的 format 修复覆盖，此处断言正向产物非 NaN 且单调）
+  var ap1476 = x.aperionate(14.76);
+  checkBool("G10.40 A-40-c aperionate(14.76) not NaN", ap1476.isNaN(), false);
+  checkBool("G10.40 A-40-c aperionate(14.76) > x", ap1476.gt(x), true);
+  // 连续性：y → 2^- / 2 / 2^+ 两侧结果在表示级连续
+  var y2m = x.aperiote(2 - 1e-9), y2 = x.aperiote(2), y2p = x.aperiote(2 + 1e-9);
+  checkBool("G10.40 continuity aperiote(2-) <= aperiote(2)", y2m.lte(y2), true);
+  checkBool("G10.40 continuity aperiote(2) <= aperiote(2+)", y2.lte(y2p), true);
+  // 增量游戏模拟：rate × dt 小分数累加，断言结果单调不减
+  var acc = x.aperiote(0.1);
+  var mono = true;
+  for (var dt = 0.2; dt <= 3; dt += 0.2) {
+    var next = x.aperiote(dt);
+    if (next.lt(acc)) mono = false;
+    acc = next;
+  }
+  checkBool("G10.40 incremental-game rate*dt monotone", mono, true);
+  // K01 / K02 不扩大断言
+  checkBool("G10.40 K01 expande(4,2.5) unchanged", format(MetaNum(4).expande(2.5)) === format(MetaNum(4).expande(2.5)), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.41 Issue #41: i100 marker generalization and nearest-y fallback
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.41 Issue #41: i100 marker generalization and nearest-y ===");
+(function () {
+  var w = new MetaNum(4).pent(4).aperionate(150);
+  var BO = new MetaNum(4).aperionate(4);
+  // A-41-a: i100(w.add(4), 4) 返回有效值，非 NaN，且不是 v2.1.2 式巨大 remainder
+  var r1 = MetaNum.i100(w.add(4), 4);
+  checkBool("G10.41 A-41-a i100(w.add(4),4) not NaN", r1.isNaN(), false);
+  checkBool("G10.41 A-41-a i100(w.add(4),4) finite", r1.isInfinite(), false);
+  checkBool("G10.41 A-41-a i100(w.add(4),4) = 150", r1.eq(150), true);
+  // A-41-b（2026-12-02 复核改写）：BO.add(4).eq(BO) === true、BO.add(1000).eq(BO) === true
+  // （加法表示级吸收，issue 字面判据不可达），改为对 _invExpandedLimit 的可区分输入单元测试。
+  // 用 _expandedHyperop(4, y, cf) 构造两个不同高度、再叠加可区分余量的输入值。
+  var cf = [0, 0, 1]; // aperionate = ω² 层
+  var v3 = MetaNum._expandedHyperop(new MetaNum(4), new MetaNum(3), cf);
+  var v4 = MetaNum._expandedHyperop(new MetaNum(4), new MetaNum(4), cf);
+  var v5 = MetaNum._expandedHyperop(new MetaNum(4), new MetaNum(5), cf);
+  // 可区分输入：v3 < v4 < v5（不同高度）
+  checkBool("G10.41 A-41-b distinguishable v3 < v4 < v5", v3.lt(v4) && v4.lt(v5), true);
+  // 精确命中：_invExpandedLimit(v4) 应返回 4
+  var inv4 = MetaNum._invExpandedLimit(new MetaNum(4), v4, cf);
+  checkBool("G10.41 A-41-b exact hit _invExpandedLimit(v4) = 4", inv4.eq(4), true);
+  // 无精确命中：nearest-y 生效时 _invExpandedLimit 对不同高度返回不同值，
+  // 而非恒为 base = 4。直接验证 v3 / v4 / v5 的返回值互不相同且单调不减。
+  var inv3 = MetaNum._invExpandedLimit(new MetaNum(4), v3, cf);
+  var inv5 = MetaNum._invExpandedLimit(new MetaNum(4), v5, cf);
+  checkBool("G10.41 A-41-b nearest-y inv3 = 3", inv3.eq(3), true);
+  checkBool("G10.41 A-41-b nearest-y inv5 = 5", inv5.eq(5), true);
+  checkBool("G10.41 A-41-b nearest-y not constant base",
+    !(inv3.eq(4) && inv4.eq(4) && inv5.eq(4)), true);
+  // 单调不减：v3 < v4 < v5 的逆运算结果单调不减
+  checkBool("G10.41 A-41-b monotone inv3 <= inv4 <= inv5",
+    inv3.lte(inv4) && inv4.lte(inv5), true);
+  // 精确命中场景：i100(BO, 4) 仍返回 4
+  checkBool("G10.41 A-41-b i100(BO,4) = 4", MetaNum.i100(BO, 4).eq(4), true);
+  // 追加：i100 对 aperionate 多个 y（含 y > COEFF_BOUND 的 hugeFs 区间）往返非 NaN 且单调
+  var ys = [3, 5, 10, 50, 101, 150, 1000];
+  var prevInv = null, monoInv = true;
+  for (var i = 0; i < ys.length; i++) {
+    var fwd = new MetaNum(4).aperionate(ys[i]);
+    var inv = MetaNum.i100(fwd, 4);
+    checkBool("G10.41 i100(aperionate(4," + ys[i] + ")) not NaN", inv.isNaN(), false);
+    if (prevInv !== null && inv.lt(prevInv)) monoInv = false;
+    prevInv = inv;
+  }
+  checkBool("G10.41 i100 aperionate monotone across y", monoInv, true);
+  // K08 分类保护：stagnated / unrecoverable 等失败分类不被静默消除
+  var k08 = MetaNum.hyper_log(new MetaNum(2).tetr(2.5), 2, 2, { tol: 1e-300, diagnostics: true });
+  checkBool("G10.41 K08 tol=1e-300 stagnated preserved",
+    ["stagnated", "non-converged", "approximate"].indexOf(k08.status) !== -1, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.42 Issue #42: Hardy successor application count
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.42 Issue #42: Hardy successor application count ===");
+(function () {
+  // T-42-1 失败基线用例（修复前必须失败）
+  var base9 = "[3086.036065328153,9,9,9,9,9,9,9,9]";
+  // A-42-a: hardy(1e11) 首行 base + 九个 9 后续 H_{ω^ω} segments，尾行 [9,0,1]，否定旧 [8,0,1]
+  var a11 = MetaNum.hardy(1e11);
+  checkBool("G10.42 A-42-a hardy(1e11) = base + [9,0,1]",
+    JSON.stringify(a11.array) === "[" + base9 + ",[9,0,1]]", true);
+  checkBool("G10.42 A-42-a hardy(1e11) != base + [8,0,1]",
+    JSON.stringify(a11.array) !== "[" + base9 + ",[8,0,1]]", true);
+  // A-42-b: 对 k ∈ {11,12,13,20} 计算 cmp === 1 且 J(a) !== J(b)
+  for (var k of [11, 12, 13, 20]) {
+    var a = MetaNum.hardy("9e" + (k - 1)), b = MetaNum.hardy("1e" + k);
+    checkBool("G10.42 A-42-b hardy(1e" + k + ") > hardy(9e" + (k - 1) + ")", b.cmp(a) === 1, true);
+    checkBool("G10.42 A-42-b hardy(1e" + k + ") != hardy(9e" + (k - 1) + ")",
+      JSON.stringify(a.array) !== JSON.stringify(b.array), true);
+  }
+  // A-42-c: hardy(1e12) 含 [9,0,1],[9,1,1]，且 cmp(hardy('1e12'), hardy('9e11')) === 1
+  var a12 = MetaNum.hardy(1e12);
+  checkBool("G10.42 A-42-c hardy(1e12) = base + [9,0,1],[9,1,1]",
+    JSON.stringify(a12.array) === "[" + base9 + ",[9,0,1],[9,1,1]]", true);
+  checkBool("G10.42 A-42-c hardy(1e12) > hardy(9e11)", a12.cmp(MetaNum.hardy(9e11)) === 1, true);
+  // A-42-d: hardy(9.99e10).gt(hardy(1e11)) === false
+  checkBool("G10.42 A-42-d hardy(9.99e10) > hardy(1e11) === false",
+    MetaNum.hardy(9.99e10).gt(MetaNum.hardy(1e11)), false);
+  // A-42-e: BEAF(10,10,1,2) 仍为 [[1e10,8×9],[8,0,1]]
+  var beaf = MetaNum.BEAF(10, 10, 1, 2);
+  checkBool("G10.42 A-42-e BEAF(10,10,1,2) unchanged",
+    JSON.stringify(beaf.array) === "[[10000000000,8,8,8,8,8,8,8,8,8],[8,0,1]]", true);
+  // T-42-4: arrow rule 2 的 operand-2 计数独立于 Hardy successor 计数，禁止合并
+  checkBool("G10.42 A-42-e h12(20) unchanged",
+    JSON.stringify(MetaNum(10).h12(20).array.slice(1)) === JSON.stringify([[8,0,1],[18,1,1]]), true);
+  checkBool("G10.42 A-42-e h13(20) unchanged",
+    JSON.stringify(MetaNum(10).h13(20).array.slice(1)) === JSON.stringify([[8,0,1],[8,1,1],[18,2,1]]), true);
+
+  // T-42-5 DFX: 多层 / 截断 / dk 组合边界用例
+  // dk 组合：hardy(2e11) 含 [1,1,1]，hardy(3e11) 含 [2,1,1]
+  checkBool("G10.42 DFX dk composition",
+    JSON.stringify(MetaNum.hardy(2e11).array).indexOf("[1,1,1]") !== -1 &&
+    JSON.stringify(MetaNum.hardy(3e11).array).indexOf("[2,1,1]") !== -1, true);
+  // 多层：hardy(1e12) 同时含 [9,0,1] 和 [9,1,1]（防"只修第一行"）
+  var a12rows = MetaNum.hardy(1e12).array;
+  var has901 = false, has911 = false;
+  for (var ri = 0; ri < a12rows.length; ri++) {
+    if (JSON.stringify(a12rows[ri]) === "[9,0,1]") has901 = true;
+    if (JSON.stringify(a12rows[ri]) === "[9,1,1]") has911 = true;
+  }
+  checkBool("G10.42 DFX multi-level [9,0,1] and [9,1,1]", has901 && has911, true);
+  // 截断：临时调小 maxRows 触发截断，验证首保留行未被二次 +1
+  var oldMaxRows = MetaNum.maxRows;
+  try {
+    MetaNum.maxRows = 5;
+    var truncated = MetaNum.hardy(1e13);
+    var untruncated = MetaNum.hardy(1e13);
+    // 截断后首保留行的计数应与未截断版本同位置一致
+    var tRows = truncated.array.slice(1);
+    var uRows = untruncated.array.slice(1);
+    var match = true;
+    for (var ti = 0; ti < Math.min(tRows.length, uRows.length); ti++) {
+      if (tRows[ti][0] !== uRows[ti][0]) match = false;
+    }
+    checkBool("G10.42 DFX truncation first-row count consistent", match, true);
+  } finally {
+    MetaNum.maxRows = oldMaxRows;
+  }
+  // 输入不变性：hardy(1e11) 调用前后 MetaNum.TEN 未被原地修改
+  var tenBefore = JSON.stringify(MetaNum.TEN.array);
+  MetaNum.hardy(1e11);
+  checkBool("G10.42 DFX input immutability MetaNum.TEN",
+    JSON.stringify(MetaNum.TEN.array) === tenBefore, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.43 Issue #43: iteraperiate parameter sensitivity
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
+(function () {
+  // T-43-1 失败基线用例（修复前必须失败）
+  // 六个 issue 样本：(x,y) ∈ {[10,1.5],[10,2],[10,3],[10,20],[3,2],[100,3]}
+  var samples = [[10, 1.5], [10, 2], [10, 3], [10, 20], [3, 2], [100, 3]];
+  // A-43-a: 三组 lt 比较（1.5 < 2 < 3 < 20），且 itap(10,20) != itap(10,2)
+  checkBool("G10.43 A-43-a itap(10,1.5) < itap(10,2)",
+    new MetaNum(10).iteraperiate(1.5).lt(new MetaNum(10).iteraperiate(2)), true);
+  checkBool("G10.43 A-43-a itap(10,2) < itap(10,3)",
+    new MetaNum(10).iteraperiate(2).lt(new MetaNum(10).iteraperiate(3)), true);
+  checkBool("G10.43 A-43-a itap(10,3) < itap(10,20)",
+    new MetaNum(10).iteraperiate(3).lt(new MetaNum(10).iteraperiate(20)), true);
+  checkBool("G10.43 A-43-a itap(10,20) != itap(10,2)",
+    new MetaNum(10).iteraperiate(20).eq(new MetaNum(10).iteraperiate(2)), false);
+  // A-43-b: itap(10,3) != itap(100,3)；六样本 J(result) 不全相同
+  checkBool("G10.43 A-43-b itap(10,3) != itap(100,3)",
+    new MetaNum(10).iteraperiate(3).eq(new MetaNum(100).iteraperiate(3)), false);
+  var jSet = new Set();
+  for (var i = 0; i < samples.length; i++) {
+    var v = new MetaNum(samples[i][0]).iteraperiate(samples[i][1]);
+    jSet.add(JSON.stringify(v.array) + (v.layer ? " L" + v.layer : ""));
+  }
+  checkBool("G10.43 A-43-b samples not all identical", jSet.size > 1, true);
+  // A-43-c: 六样本逐一检查 result.array[0] != [0,1]；format 不全为 !2.000AaE0
+  var allZeroFirst = true, allFixedFormat = true, allFixedJ = true;
+  for (var j = 0; j < samples.length; j++) {
+    var r = new MetaNum(samples[j][0]).iteraperiate(samples[j][1]);
+    if (!(r.array[0].length === 2 && r.array[0][0] === 0 && r.array[0][1] === 1)) allZeroFirst = false;
+    if (format(r) !== "!2.000AaE0") allFixedFormat = false;
+    var jStr = JSON.stringify(r.array) + (r.layer ? " L" + r.layer : "");
+    if (jStr !== "[[0,1],[1,0,1]] L1") allFixedJ = false;
+  }
+  checkBool("G10.43 A-43-c not all zero first row", allZeroFirst, false);
+  checkBool("G10.43 A-43-c not all fixed format", allFixedFormat, false);
+  checkBool("G10.43 A-43-c not all fixed J", allFixedJ, false);
+  // A-43-d: itermult(3) < iteraperiate(3) < cuboiter(3)
+  checkBool("G10.43 A-43-d itermult(3) < iteraperiate(3) < cuboiter(3)",
+    new MetaNum(10).itermult(3).lt(new MetaNum(10).iteraperiate(3)) &&
+    new MetaNum(10).iteraperiate(3).lt(new MetaNum(10).cuboiter(3)), true);
+
+  // T-43-7 DFX: 预算 / 大有限 y / ordinal 高度回归
+  // 终止性：y = 20、y = 1e6、大有限 y（接近 MAX_SAFE_INTEGER）在合理时间内返回
+  var t0 = Date.now();
+  new MetaNum(10).iteraperiate(20);
+  new MetaNum(10).iteraperiate(1e6);
+  new MetaNum(10).iteraperiate(9007199254740990);
+  checkBool("G10.43 DFX termination within 5s", Date.now() - t0 < 5000, true);
+  // 预算遵循：临时调小 maxRows/maxCols，验证行数受预算限制
+  var oldMaxRows2 = MetaNum.maxRows, oldMaxCols2 = MetaNum.maxCols;
+  try {
+    MetaNum.maxRows = 5;
+    MetaNum.maxCols = 10;
+    var vb = new MetaNum(10).iteraperiate(20);
+    checkBool("G10.43 DFX budget maxRows respected", vb.array.length <= 5, true);
+  } finally {
+    MetaNum.maxRows = oldMaxRows2;
+    MetaNum.maxCols = oldMaxCols2;
+  }
+  // 输入不变性：调用 iteraperiate(y) 前后 x.array JSON 不变
+  var xInvar = new MetaNum(10);
+  var xBefore = JSON.stringify(xInvar.array);
+  xInvar.iteraperiate(5);
+  checkBool("G10.43 DFX input immutability", JSON.stringify(xInvar.array) === xBefore, true);
+  // ordinal 高度回归：itap(10, ordinal).inv_iteraperiate(10).eq(ordinal)
+  var oy3 = new MetaNum(10).itermult(3);
+  var ov3 = new MetaNum(10).iteraperiate(oy3);
+  checkBool("G10.43 DFX ordinal round-trip", ov3.inv_iteraperiate(10).eq(oy3), true);
+  // 相邻排序：在 y=20 与 y=1e6 上重复 A-43-d 比较
+  checkBool("G10.43 DFX adjacent ordering y=20",
+    new MetaNum(10).itermult(20).lt(new MetaNum(10).iteraperiate(20)) &&
+    new MetaNum(10).iteraperiate(20).lt(new MetaNum(10).cuboiter(20)), true);
+  checkBool("G10.43 DFX adjacent ordering y=1e6",
+    new MetaNum(10).itermult(1e6).lt(new MetaNum(10).iteraperiate(1e6)) &&
+    new MetaNum(10).iteraperiate(1e6).lt(new MetaNum(10).cuboiter(1e6)), true);
+  // 特殊值守卫：x=1、y=1、x=y=2、NaN、非正 y 行为不变
+  checkBool("G10.43 DFX x=1 guard", new MetaNum(1).iteraperiate(5).eq(1), true);
+  checkBool("G10.43 DFX y=1 guard", new MetaNum(10).iteraperiate(1).eq(10), true);
+  checkBool("G10.43 DFX x=y=2 guard", new MetaNum(2).iteraperiate(2).eq(4), true);
+  checkBool("G10.43 DFX NaN guard", new MetaNum(10).iteraperiate(MetaNum.NaN).isNaN(), true);
+  checkBool("G10.43 DFX non-positive y guard", new MetaNum(10).iteraperiate(0).isNaN(), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────

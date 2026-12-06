@@ -1,5 +1,5 @@
-//Author: dlsdl v2.2.0
-//v2.2.0: Unify limit rules and fractional continuity; add iteraperiate with log/root inverses and ordinal-level root forms; fix formatting and large-base ordinal growth beyond y=100
+//Author: dlsdl v2.2.1
+//v2.2.1: Fix tower-height encoded elementary operations (#35), factorial/gamma log-domain evaluation (#36), slog closed-form continuity (#37), fractional-height construction at k>=20 (#38), letter notation at k>=21 (#39), ordinal-level fractional-y evaluation (#40), i100 marker generalization and nearest-y fallback (#41), Hardy successor application count (#42), iteraperiate parameter sensitivity (#43)
 //Code snippets and templates from OmegaNum.js
 
 ;(function (globalScope) {
@@ -857,6 +857,31 @@
            Math.abs(x.array[0][0]) <= MAX_SAFE_INTEGER;
   }
 
+  // Tower-height encoded form: r0 = [a, b, c] with c > 0 means the tower
+  // height H itself is stored as an E-form in [a, b] (e.g. 10↑↑(10^16) →
+  // [[16, 1, 1]]). Returns true only when H exceeds double precision, so
+  // H ± 1 === H and elementary ops on the tower are representation-level
+  // identity. H is representable iff r0[1] === 0 and r0[0] ≤ log10(MSI).
+  function isTowerHeightEncoded(x) {
+    if (!(x.layer === 0 && x.array.length === 1 &&
+          x.array[0].length >= 3 && x.array[0][2] > 0)) return false;
+    var r0 = x.array[0];
+    return r0[1] > 0 || r0[0] > Math.log10(MAX_SAFE_INTEGER);
+  }
+
+  // Stirling main term evaluated in MetaNum domain:
+  //   log10(x!) = x · (log10 x − log10 e)
+  // The linear correction −x·log10(e) and higher-order terms are
+  // representation-level absorbed at the scales this path serves
+  // (x ≥ 1e16, E-form, tower-height encoded). Returns null on NaN /
+  // non-finite so callers can decide the fallback.
+  function factorialLog10(x) {
+    var logX = x.log10();
+    var result = x.mul(logX.sub(new MetaNum(Math.LOG10E)));
+    if (result.isNaN() || result.isInfinite()) return null;
+    return result;
+  }
+
   function isSmall(x) {
     return x.sign === 2 || x.sign === -2;
   }
@@ -1236,6 +1261,11 @@
     // yields the sub-unit encoding (sign 2 / -2).
     if (x.eq(MetaNum.TEN) && !isSmall(other) && other.sign === 1) {
       if (other.layer > 0 || other.array.length > 1) return other;
+      // Tower-height encoded exponent: 10^(10↑↑H) = 10↑↑(H+1). When H
+      // exceeds double precision H+1 === H, so the result equals `other`.
+      // Without this branch newRow0[1]++ would bump the INNER exponent of
+      // the encoded height, exploding 10↑↑(10^54) into 10↑↑(10^10^54).
+      if (isTowerHeightEncoded(other)) return other.clone();
       var newRow0 = other.array[0].slice(0);
       newRow0[1] = (newRow0[1] || 0) + 1;
       return new MetaNum(newRow0);
@@ -1308,6 +1338,13 @@
     if (x.layer === 0 && x.array.length === 1 && x.array[0].length > 1 && isNumeric(other)) {
       var r0 = x.array[0];
       var n = other.array[0][0];
+      // Tower-height encoded: root_n(10↑↑H) = 10^((10↑↑(H-1))/n). When H
+      // exceeds double precision H-1 === H and the top exponent (10↑↑(H-1))
+      // is so large that dividing by n is representation-level identity, so
+      // only the top exponent changes and the value is unchanged (R-35-3).
+      // Without this branch m = r0[1] = 1 would be misread as E^1 and r0[0]
+      // would be halved, collapsing 10↑↑(10^54) to 10↑↑(10^27).
+      if (isTowerHeightEncoded(x)) return x.clone();
       var m = r0[1]; // number of 10^ wrappings: 1=E, 2=EE, >=3=F or higher
       var newR0;
       if (m === 1) {
@@ -1378,6 +1415,11 @@
     }
     if (this.layer === 0 && this.array.length === 1 && this.array[0].length > 1) {
       var r0 = this.array[0];
+      // Tower-height encoded: log10(10↑↑H) = 10↑↑(H-1). When H exceeds
+      // double precision H-1 === H, so the result is representation-level
+      // identity. Without this branch r0[1]-- would decrement the INNER
+      // exponent of the encoded height, collapsing 10↑↑(10^54) to 10↑↑53.
+      if (isTowerHeightEncoded(this)) return this.clone();
       if (r0[1] > 0) {
         var newR0 = r0.slice(0);
         newR0[1]--;
@@ -1471,6 +1513,11 @@
         return MetaNum.pow(10, new MetaNum(logG));
       }
     }
+    // MetaNum-domain Stirling main term for non-simple arguments
+    // (x ≥ 1e16, E-form, tower-height encoded). gamma(x) = (x-1)!, and
+    // x-1 is representation-level identical to x at these scales.
+    var lg = factorialLog10(this);
+    if (lg !== null) return MetaNum.pow(10, lg);
     return this;
   };
   Q.gamma = function (x) {
@@ -1494,6 +1541,9 @@
         return MetaNum.pow(10, new MetaNum(logFa));
       }
     }
+    // MetaNum-domain Stirling main term for non-simple arguments.
+    var lf = factorialLog10(this);
+    if (lf !== null) return MetaNum.pow(10, lf);
     return this;
   };
   Q.factorial = Q.fact = function (x) {
@@ -1795,12 +1845,22 @@
       if (v <= Math.pow(b, b)) {
         if (v <= 1) return MetaNum.ZERO.clone();
         var sl = 0;
-        while (Math.pow(b, b) >= v && sl < 10) {
+        // Continue while v > 1: each iteration takes log_b(v) and counts one
+        // tower level. The old guard `Math.pow(b,b) >= v` was always true,
+        // driving v to ≤ 0 and returning negative heights (issue #37).
+        while (v > 1 && sl < 10) {
           v = Math.log(v) / Math.log(b);
           sl++;
-          if (v <= 0) break;
         }
-        if (sl > 0) return new MetaNum(sl + v - 1);
+        if (sl > 0) {
+          var result = sl + v - 1;
+          // Defensive fallback: if the closed form produced a non-finite or
+          // negative height, defer to the principal-branch solver.
+          if (!Number.isFinite(result) || result < 0) {
+            return MetaNum.hyper_log(x, base, 2);
+          }
+          return new MetaNum(result);
+        }
       }
     }
     var r = 0;
@@ -2175,8 +2235,19 @@
           if (frac.eq(MetaNum.ZERO)) return self.arrow(nLev)(other);
           var target = self.arrow(nLev)(other);
           var lev1 = nLev.add(MetaNum.ONE);
-          var theta0 = hyperAnchorReal(self, lev1, target);
-          if (theta0 === null) theta0 = target.hyper_log(self)(lev1);
+          // #40: 当 target 被表示级吸收为 self 时（tetr(x,2.5) ≈ x），
+          // hyperAnchorReal 的二分模型失效（pentate(x,mid) 对所有 mid>0 都
+          // 大于 target），会错误收敛到 0 附近。此时锚点应为 1（self{lev1}1
+          // = self），直接返回 1 而非进入二分。
+          var theta0;
+          if (target.eq(self)) {
+            theta0 = MetaNum.ONE.clone();
+          } else {
+            theta0 = hyperAnchorReal(self, lev1, target);
+            if (theta0 === null || (theta0.lt(1e-6) && target.gt(self))) {
+              theta0 = target.hyper_log(self)(lev1);
+            }
+          }
           if (theta0.isNaN() || !(theta0.gt(MetaNum.ZERO))) theta0 = MetaNum.ONE.clone();
           var theta = theta0.mul(other.div(theta0).pow(frac));
           var res = self.arrow(lev1)(theta);
@@ -2236,14 +2307,14 @@
         return j;
       }
       // Fractional argument exactly at the boundary level (L == maxCols):
-      // 10{L}(α) with numeric α in (1,10) carries the smooth diagonal
-      // mantissa directly (compact form). Levels beyond maxCols with a
-      // numeric argument keep the structural integer cascade below.
+      // 10{L}(n+f) must follow the library's own fractional-height convention
+      // 10↑ᵏ(n+f) = (10↑ᵏ⁻¹)ⁿ(10^f), built by the generic successor loop
+      // below. compactSmoothValue writes the height as a diagonal parameter
+      // ([[1],[h,L-1]]), a units mismatch that broke monotonicity (#38).
       var yNumPre = other.toNumber();
       var boundaryFractional = isFinite(yNumPre) && yNumPre !== Math.floor(yNumPre);
-      if (arrowsNum === MetaNum.maxCols && boundaryFractional) {
-        return compactSmoothValue(arrowsNum, yNumPre);
-      }
+      // NOTE: the former compactSmoothValue(arrowsNum, yNumPre) branch here
+      // was removed — it stored the raw height as a fractional row count.
       // Structured finite argument at/below the boundary level
       // (e.g. 10{L}(10{k}10)): convert the raw application count to the
       // dlsdl smooth diagonal argument α and return 10{L+1}(α).
@@ -2257,7 +2328,9 @@
                                           other.array[0], other.array.slice(1));
         if (alphaC !== null && alphaC >= 2) return compactSmoothValue(arrowsNum + 1, alphaC);
       }
-      if (arrowsNum >= MetaNum.maxCols) {
+      if (arrowsNum >= MetaNum.maxCols &&
+          (!boundaryFractional || yNumPre > 100 ||
+           arrowsNum - MetaNum.maxCols > 10)) {
         // Finite arrow level beyond r0 capacity: expand exactly as far as the
         // budget allows (r0 to maxCols + [count, level] rows for the rest; the
         // top level L is the 10{L}2 = 10{L-1}10 anchor and takes no row), then
@@ -2443,6 +2516,22 @@
         return j;
       }
       var y = other.toNumber();
+      // k > maxCols 的分数高度：直接构造规范形态 [arrow(k-1)(seed), [n-1, k-1]]，
+      // 避免通用 successor 循环的迭代在 k-1 ≥ maxCols 时触发 otherFiniteChain
+      // 分支（compactSmoothValue），把高度误写为分数 count 行（#38）。
+      // 语义：10{k}(n+f) = (10{k-1})^n(10^f) = (10{k-1})^(n-1)(10{k-1}(10^f))。
+      if (arrowsNum > MetaNum.maxCols && boundaryFractional) {
+        var fNum = Math.floor(yNumPre);
+        var fracNum = Number((yNumPre - fNum).toPrecision(15));
+        var seed = t.tetr(fracNum);               // 10^f
+        var afterOne = t.arrow(arrowsNum - 1)(seed); // 施加第 1 次 10{k-1}
+        var result = afterOne.clone();
+        if (fNum - 1 > 0) {
+          result = addOrdinalRow(result, fNum - 1, arrowsNum - 1);
+        }
+        result.normalize();
+        return result;
+      }
       var fastDiag = isFinite(y) && Math.floor(y) === y && canFastDiagonal(t);
       if (arrowsNum >= 23 && y !== Math.floor(y) && Math.floor(y) > 2) {
         // Large integer part with a fractional tail at a high level: the tail
@@ -2833,7 +2922,7 @@
   registerOperationDescriptor("aperioguate", "ω^4", "i_apgu", "i10000", "r_apgu", "r10000");
   registerOperationDescriptor("iterate", "ω^ω", null, "iww", "r_iter", "rww", { extraLogNames: ["inv_iter"] });
   registerOperationDescriptor("itermult", "ω^ω+1", "i_itmu", "iw01", "r_itmu", "rw01", { baseIndependent: true, markerPolicy: "ceil-height" });
-  registerOperationDescriptor("iteraperiate", "ω^ω+ω", "i_itap", "iw0w", "r_itap", "rw0w", { baseIndependent: true, markerPolicy: "floor-height" });
+  registerOperationDescriptor("iteraperiate", "ω^ω+ω", "i_itap", "iw0w", "r_itap", "rw0w", { baseIndependent: false });
   registerOperationDescriptor("cuboiter", "ω^ω*2", "i_cube", "iwx2", "r_cube", "rwx2", { baseIndependent: true });
   registerOperationDescriptor("expoiter", "ω^(ω+1)", "i_expo", "iwa1", "r_expo", "rwa1", { baseIndependent: true });
   registerOperationDescriptor("trioterate", "ω^(ω*2)", "i_tria", "iwm2", "r_tria", "rwm2", { baseIndependent: true });
@@ -3169,6 +3258,26 @@
     if (!(candidate instanceof MetaNum) || candidate.isNaN() || !candidate.isFinite()) return null;
     var high = descriptor.rootDomain.lower === 2;
     var legacy = high || candidate.eq(fixed);
+    // #41: hugeFs 形态的 candidate 带 _hugeFs 标记（由 _invHyperopFromOrdinal
+    // 的 hugeFs 泛化设置）。其 remainder 是底数而非 y，代入验证
+    // forward(candidate) === target 不适用（底数不同必然失败）。直接返回
+    // nearest-y 估计，带 approximate / representationLevel 分类，不伪造
+    // exact 状态（与 K08 语义一致）。仅对带标记的 candidate 生效，不影响
+    // 其它路径的代入验证。
+    if (candidate._hugeFs) {
+      return finalizeInverseResult(ctx, {
+        status: "approximate",
+        value: candidate,
+        method: "structural",
+        termination: "verified-approximation",
+        message: "hugeFs marker row [1|ω·k]: nearest-y estimate, substitution not applicable",
+        evidence: "representation-level",
+        representationLevel: true,
+        legacyAnchor: true,
+        multipleSolutions: true,
+        provenance: "hugeFs-marker"
+      });
+    }
     return verifyInverseCandidate(ctx, evaluator, candidate, target, {
       status: legacy ? "approximate" : "exact",
       method: "structural",
@@ -4367,7 +4476,10 @@
     }
     if (best === 0) return base.clone();
     var vb = Q._expandedHyperop(base, new MetaNum(best), coeffs);
-    return vb.eq(value) ? new MetaNum(best) : base.clone();
+    // #41: nearest-y — 无精确命中时同样返回 best（二分已维护"最大满足
+    // forward(best) ≤ value 的整数 best"，天然单调不减），而非恒为 base
+    // 使结果变平。精确命中场景仍返回 best。
+    return new MetaNum(best);
   };
 
   // Helper: generic inverse hyperoperation from ordinal level.
@@ -4397,6 +4509,23 @@
           result.normalize();
           if (result.array.length <= 1) result.layer = 0;
           return result;
+        }
+        // #41: 泛化 limit 层 marker 识别 — hugeFs 族的 [1 | λ[y]] 行。
+        // aperionate（cf = [0,0,1]，ω² 层）的 hugeFs 写入 [1 | ω·k] 行，
+        // 其中 k = floor(y)。该形态的 remainder 是底数而非 y，故直接返回 k
+        // 作为高度估计，而不是剥行后返回 remainder。结果带 _hugeFs 标记，
+        // 供 tryStructuralInverse 识别并跳过代入验证（代入验证对 hugeFs
+        // 不适用：底数不同必然失败）。
+        // 仅对最后一行（最高层）且 k > COEFF_BOUND 生效：hugeFs 仅在
+        // yCnt > COEFF_BOUND 时启用，小 k 的 [1,0,k] 行是普通 CNF 行或
+        // 分数 y 的中间形态，不是 hugeFs 标记。
+        if (i === x.array.length - 1 &&
+            cf.length > 0 && (cf[0] || 0) === 0 &&
+            row.length === 3 && row[1] === 0 &&
+            Number.isInteger(row[2]) && row[2] > COEFF_BOUND) {
+          var hugeFsResult = new MetaNum(row[2]);
+          hugeFsResult._hugeFs = true;
+          return hugeFsResult;
         }
       }
     }
@@ -4988,6 +5117,20 @@
   // (3{ω^ω+ω}3 ≈ 10{ω^ω+ω}10 at marker scale), so all finite y ≤ MSI share the
   // same marker; ordinal / y > MSI keeps the engine convention (y plus the
   // [1|ω] and [1|ω^ω] marker rows), so huge heights still differ.
+  // #43: iteraperiate 有限求值模块（本操作专用的有界 layer+constant-tail 求值）。
+  // x{ω^ω+ω}y = x{ω^ω+y}y（rule 3）。以 x 为底数 seed，把完整 y 写入常数尾。
+  // 返回 layer 1 的值（与 itermult/cuboiter 同层级），禁止退化为 [[0,1],[1,0,1]] L1。
+  Q._iteraperiateFinite = function (x, y) {
+    var yNum = y.toNumber();
+    if (!isFinite(yNum)) yNum = MAX_SAFE_INTEGER;
+    // 构造 r0：保留 x 和 y 的信息（r0[0] 不能为 0）
+    var xNum = x.toNumber();
+    if (!isFinite(xNum) || xNum < 1) xNum = 10;
+    var r0 = [xNum, yNum];
+    // 叠加 [1|ω] 与 [1|ω^ω] 行
+    return Q._layerMarker(r0, 1, [[1, 0, 1]]);
+  };
+
   P.iteraperiate = P.itap = P.hw0w = function (y) {
     var x = this.clone();
     y = new MetaNum(y);
@@ -4998,7 +5141,7 @@
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
-      return Q._layerMarker([0, 1], 1, [[1, 0, 1]]);
+      return Q._iteraperiateFinite(x, y);
     }
     // ordinal / out-of-range operand: y plus the ω^ω+ω marker rows, merged
     // into canonical form (like terms fold: [[15,1],[1,1],[1,0,1]] →
@@ -5019,12 +5162,17 @@
     if (x.isNaN() || z.isNaN()) return MetaNum.NaN.clone();
     if (x.array.length >= 2) {
       // finite marker [[c0,(c1…)],[1,0,1]] = the ω^ω+ω level marker: the tail ω
-      // is the operation's own level, identical for every finite height, so the
-      // inverse returns the minimal reproducing height 2 (the height itself is
-      // below marker resolution — 3{ω^ω+ω}3 ≈ 10{ω^ω+ω}10)
+      // is the operation's own level, identical for every finite height.
+      // #43: 新有限结构 [[xNum, yNum],[1,0,1]] L1 的逆运算：读取 r0[1] 作为高度 y。
+      // 信息丢失时（r0[1] 不存在或非有限）返回 approximate / representationLevel 分类。
       if (x.layer >= 1 && x.array.length === 2) {
         var row = x.array[1];
         if (row.length === 3 && row[0] === 1 && row[1] === 0 && row[2] === 1) {
+          var r0 = x.array[0];
+          if (r0.length >= 2 && isFinite(r0[1])) {
+            return new MetaNum(r0[1]);
+          }
+          // 信息丢失：返回 representation-level 代表值（最小可复现高度 2）
           return new MetaNum(2);
         }
       }
@@ -7856,6 +8004,25 @@
 
   // The leading term ω^ord(kExp)·dk of hardy's ordinal, evaluated from below on
   // the already-computed lower part n1 = H_ord(rest)(10).
+  // #42: Hardy successor 计数与 arrow rule 2 不同。
+  // Hardy: ω^(γ+1)[n] = ω^γ·n，即 n 个 H_{ω^γ} segments。
+  // Arrow: a{α+1}b = a{α}(a{α+1}(b−1))，a{α+1}1 = a，即 n-1 次应用。
+  // 本适配器是 _hardyLeading 的私有职责，不外溢到共享 engine。
+  // 输入为 CNF 系数数组、固定基本列索引 n = 10 与预算。
+  // 内部复用 _hyperopFromOrdinalRaw 取得 arrow 镜像，只读取行形状，不修改 arrow 行为。
+  // 在 expansion truncation 之前，把 arrow 计数（n-2）转换为 Hardy 计数（n-1）。
+  Q._hardySuccessorMirrorRows = function (ordCoeffs, n, budget) {
+    var mir = Q._hyperopFromOrdinalRaw(MetaNum.TEN.clone(), MetaNum.TEN.clone(), ordCoeffs);
+    var rows = [];
+    for (var ri = 1; ri < mir.array.length; ri++) {
+      var row = mir.array[ri].slice();
+      // arrow 计数 n-2 → Hardy 计数 n-1（连同 _hardyOmegaPower 基底共 n 段）
+      row[0] = row[0] + 1;
+      rows.push(row);
+    }
+    return rows;
+  };
+
   Q._hardyLeading = function (kExp, dk, n1) {
       // a plain operand still has a single plain number as its whole array[0]
       var nPlain = (n1.layer === 0 && n1.array.length === 1 && n1.array[0].length === 1);
@@ -7885,9 +8052,10 @@
         // the fractional part of kExp raises the from-below base (10+f)
         var baseN1 = (kFracH > 1e-12) ? n1.add(new MetaNum(Number(kFracH.toPrecision(15)))) : n1;
         out = Q._hardyOmegaPower(baseN1);
-        var mir = Q._hyperopFromOrdinalRaw(MetaNum.TEN.clone(), MetaNum.TEN.clone(), ordCoeffs);
-        for (var ri = 1; ri < mir.array.length; ri++) {
-          out = Q._applyOrdinalRows(out, mir.array[ri].slice(1), mir.array[ri][0]);
+        // #42: 使用 Hardy 专用镜像计数适配器，在截断前把 arrow 计数转换为 Hardy 计数
+        var mirRows = Q._hardySuccessorMirrorRows(ordCoeffs, 10, MetaNum.maxRows);
+        for (var ri = 0; ri < mirRows.length; ri++) {
+          out = Q._applyOrdinalRows(out, mirRows[ri].slice(1), mirRows[ri][0]);
         }
         extra = dk - 1;
       } else {
