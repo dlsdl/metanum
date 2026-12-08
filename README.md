@@ -2,7 +2,7 @@
 
 [![NPM](https://img.shields.io/npm/v/metanum.svg)](https://www.npmjs.com/package/metanum)
 
-- MetaNum v2.2.0 by dlsdl
+- MetaNum v2.2.1 by dlsdl
 
 A huge number library holding up to X↑↑X&9e15.
 
