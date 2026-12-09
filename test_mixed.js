@@ -5385,6 +5385,26 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.47 follow-up to #43: iteraperiate must not decrease past 2^53
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===");
+(function () {
+  var ys = [1e15, 9e15, 9007199254740991, 1e16, 1e17, "1e100", "ee10", "F100"];
+  [3, 10, 100].forEach(function (x) {
+    for (var i = 1; i < ys.length; i++) {
+      checkBool("G10.47 iteraperiate(" + x + ", " + ys[i] + ") >= iteraperiate(" + x + ", " + ys[i - 1] + ")",
+        MetaNum(x).iteraperiate(ys[i]).gte(MetaNum(x).iteraperiate(ys[i - 1])), true);
+    }
+  });
+  var xs = [10, 1e15, 9e15, 1e16, 1e20, "1e100", "ee10"];
+  for (var j = 1; j < xs.length; j++) {
+    checkBool("G10.47 iteraperiate(" + xs[j] + ", 5) >= iteraperiate(" + xs[j - 1] + ", 5)",
+      MetaNum(xs[j]).iteraperiate(5).gte(MetaNum(xs[j - 1]).iteraperiate(5)), true);
+  }
+  checkArr("G10.47 iteraperiate(10, 20) storage (unchanged)", MetaNum(10).iteraperiate(20), [[10, 20], [1, 0, 1]]);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");
