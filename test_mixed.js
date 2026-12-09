@@ -4805,6 +4805,34 @@ console.log("\n=== G9.13 input immutability, config isolation and determinism (1
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.48 toString() output must parse back: spaced chains and array notation
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.48 toString round-trip: spaced chains and array notation ===");
+(function () {
+  // strings toString() itself produces; each used to parse to 0 or to a different number
+  ["F E^7 3117.1779252", "AaFFF E^7 3117.1779252", "AaH F^104 E^38 10303.7889938", "G E^28 33.9467366",
+    "Aa^8 N^5 M^8 L^8 K J I^4 HHH G^6 F^4 E^4 22075420157128.625",
+    "Ac^8 Ab^8 Aa^8 N MM L^7 K^8 J I F EE 680026518.2484411",
+    "[10] [2,25506] [1,25507] [1,0,1]"].forEach(function (str) {
+    var v = MetaNum(str);
+    checkBool("G10.48 \"" + str + "\" is not 0", v.eq(0), false);
+    checkBool("G10.48 \"" + str + "\" is stable under print and parse", MetaNum(v.toString()).eq(v), true);
+  });
+  checkArr("G10.48 \"F E^7 3117\" storage", MetaNum("F E^7 3117"), [[3117, 7, 1]]);
+  checkArr("G10.48 \"[10] [2,25506] [1,0,1]\" storage", MetaNum("[10] [2,25506] [1,0,1]"), [[10], [2, 25506], [1, 0, 1]]);
+  // values, not strings: x → toString → parse → same x
+  [MetaNum(10).expande(2.5), MetaNum(3).expande(3.25), MetaNum(3).expande(3.75), MetaNum(10).explode(1.25),
+    MetaNum(10).explode(1.5), MetaNum.hardy(9e10), MetaNum(10).arrow(4)(2.5)].forEach(function (v, i) {
+    var back = MetaNum(v.toString());
+    checkBool("G10.48 value round-trip #" + i + " (" + v.toString().slice(0, 40) + ")", back.eq_tolerance(v, 1e-6) || back.eq(v) ||
+      JSON.stringify(back.array.slice(1)) === JSON.stringify(v.array.slice(1)) && back.array[0].length === v.array[0].length, true);
+  });
+  // thousands separators still parse outside array notation
+  checkOp("G10.48 \"29,657\"", MetaNum("29,657"), 29657);
+  checkOp("G10.48 \"1,000,000\"", MetaNum("1,000,000"), 1000000);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.35 Issue #35: log10 / ln / sqrt / pow / 10^x on 10↑↑h for h >= 1e16
 // 未饱和区（h ≤ 9.007e15）逐字快照保护；饱和区（h ≥ 1e16）按精度饱和值不变。
 // ───────────────────────────────────────────────────────────────────────────
