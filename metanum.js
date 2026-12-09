@@ -6480,7 +6480,10 @@
     // Displays group digits with commas ("29,657", "1,000,000") — strip them
     // so every format() output parses back (digit-comma-digit only, so BEAF
     // strings like "{10, 16}" and JSON payloads are untouched).
-    s = s.replace(/(\d),(?=\d)/g, "$1");
+    // Not inside array notation: toString() falls back to "[10] [2,25506] [1,0,1]"
+    // for values with no letter form, and there the commas separate entries
+    // ("[2,25506]" must not become "[225506]").
+    if (s.indexOf("[") === -1) s = s.replace(/(\d),(?=\d)/g, "$1");
     if (s === "" || s === "0") {
       return x;
     }
@@ -6915,18 +6918,25 @@
       //   "3Aa25 100"                        high finite level (> 22) with base
       //   "AaAa E^8 100" / "F^9 EE100"       compact tokens + spaced chain
       // Must come before aaMatch so "3Aa25 100" keeps its trailing base.
-      var chainMatch = rem.match(/^((?:[A-Z][a-z]+)*)((?:(?:[A-Z]+\^\d+|\d+Aa\d+)\s+)+)([A-Z]*)(\d+(?:\.\d+)?)\s*$/);
+      // toString() separates every token with a space as soon as one token
+      // carries a ^count ("F E^7 3117", "AaH F^104 E^38 10303.78",
+      // "Aa^8 N^5 M^8 22075420157128.625"), so tokens WITHOUT a ^count can be
+      // followed by a space too, and ordinal tokens can carry a ^count. The
+      // old pattern required "^count" before every space and returned 0 for
+      // those strings.
+      var chainMatch = rem.match(/^((?:[A-Z][a-z]+(?:\^\d+)?\s*)*)((?:(?:[A-Z]+(?:\^\d+)?|\d+Aa\d+)\s+)+)([A-Z]*)(\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?)\s*$/);
       if (chainMatch) {
         var chainOk = true;
         var chainFin = {};
-        var chainTokRe = /([A-Z]+)\^(\d+)|(\d+)Aa(\d+)/g;
+        var chainTokRe = /(\d+)Aa(\d+)|([A-Z]+)(?:\^(\d+))?/g;
         var chainTokM;
         while ((chainTokM = chainTokRe.exec(chainMatch[2])) !== null) {
           var cLevel, cCount;
-          if (chainTokM[1] !== undefined) {
+          if (chainTokM[3] !== undefined) {
             // "GF^2": every letter counts 1 except the last, which gets ^N
-            var cLetters = chainTokM[1];
-            cCount = parseInt(chainTokM[2], 10);
+            // ("GF" alone: every letter counts 1)
+            var cLetters = chainTokM[3];
+            cCount = chainTokM[4] !== undefined ? parseInt(chainTokM[4], 10) : 1;
             for (var cli = 0; cli < cLetters.length; cli++) {
               var clLevel = cLetters.charCodeAt(cli) - 68; // E->1, F->2, ...
               if (clLevel < 1 || clLevel > 99) { chainOk = false; break; }
@@ -6934,8 +6944,8 @@
             }
             if (!chainOk) break;
           } else {
-            cLevel = parseInt(chainTokM[4], 10);
-            cCount = parseInt(chainTokM[3], 10);
+            cLevel = parseInt(chainTokM[2], 10);
+            cCount = parseInt(chainTokM[1], 10);
             // Levels beyond maxCols are fine: normalize converts the r0
             // overflow into finite-level ordinal rows [count, level]
             if (cLevel < 1 || cLevel > 99) { chainOk = false; break; }
@@ -6960,15 +6970,16 @@
             // compact ordinal tokens (group 1, e.g. "AaAa") -> ordinal rows,
             // same row-building logic as the oaMatch handler below
             var chainOrd = chainMatch[1] || "";
-            var chainOrdRe = /[A-Z][a-z]+/g;
+            var chainOrdRe = /([A-Z][a-z]+)(?:\^(\d+))?/g;
             var chainOrdM;
             var chainGroups = [];
             while ((chainOrdM = chainOrdRe.exec(chainOrd)) !== null) {
-              var ctk = chainOrdM[0];
+              var ctk = chainOrdM[1];
+              var ctkCount = chainOrdM[2] !== undefined ? parseInt(chainOrdM[2], 10) : 1;
               if (chainGroups.length > 0 && chainGroups[chainGroups.length - 1].token === ctk) {
-                chainGroups[chainGroups.length - 1].count++;
+                chainGroups[chainGroups.length - 1].count += ctkCount;
               } else {
-                chainGroups.push({ token: ctk, count: 1 });
+                chainGroups.push({ token: ctk, count: ctkCount });
               }
             }
             var chainRows = [];
