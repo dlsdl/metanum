@@ -862,10 +862,21 @@
   // [[16, 1, 1]]). Returns true only when H exceeds double precision, so
   // H ± 1 === H and elementary ops on the tower are representation-level
   // identity. H is representable iff r0[1] === 0 and r0[0] ≤ log10(MSI).
+  //
+  // The same holds one or more levels up: r0 = [a, b, 0, c] is 10↑↑↑(10^a)
+  // (b = 1), and in general any count at index >= 2 means the outermost
+  // operator is tetration or higher applied to an argument beyond double
+  // precision. So the test is "some count at index >= 2", not only index 2:
+  // with r0[2] === 0 the old test missed 10↑↑↑(10^16) = [[16, 1, 0, 1]] and
+  // log10 decremented r0[1], giving 10↑↑↑16.
   function isTowerHeightEncoded(x) {
-    if (!(x.layer === 0 && x.array.length === 1 &&
-          x.array[0].length >= 3 && x.array[0][2] > 0)) return false;
+    if (!(x.layer === 0 && x.array.length === 1 && x.array[0].length >= 3)) return false;
     var r0 = x.array[0];
+    var hasHigher = false;
+    for (var i = 2; i < r0.length; i++) {
+      if (r0[i] > 0) { hasHigher = true; break; }
+    }
+    if (!hasHigher) return false;
     return r0[1] > 0 || r0[0] > Math.log10(MAX_SAFE_INTEGER);
   }
 
@@ -1365,21 +1376,21 @@
           newR0[0] = r0[0] - Math.log10(n);
         }
       } else {
-        // E^m with m >= 3 (F, G, ... level)
-        // V = 10^U where U = E^(m-1)(r0[0]).  V^(1/n) = 10^(U/n)
-        // U = 10^V', so U/n = 10^V'/n = 10^(V' - log10(n))  when V' is still a pure tower
-        // Since m >= 3, we can subtract log10(n) from r0[0] at level m-2, but we only have
-        // a flat r0; the best uniform approximation is to subtract log10(n) from the base.
-        newR0 = r0.slice(0);
-        newR0[0] = r0[0] - Math.log10(n);
-        if (newR0[0] <= 0) {
-          // subtraction would collapse the bottom: try to unwrap one level instead
-          // approximate: reduce the level by 1 and replace r0[0] by (10^r0[0] / n) if computable
-          // if not computable, just keep the small value (log-scale effects dominate anyway)
-          var powVal2 = Math.pow(10, r0[0]);
-          if (isFinite(powVal2) && powVal2 / n > 0) {
-            newR0 = [powVal2 / n, m - 1];
-          }
+        // E^m with m >= 3: V = 10^U, U = 10^W, W = E^(m-2)(r0[0]), and
+        //   root_n(V) = 10^(U/n) = 10^10^(W - log10(n)).
+        // The change lands on W, two exponentials below the top — never on
+        // r0[0] directly. (Subtracting log10(n) from r0[0] turned
+        // sqrt(10↑↑5) = [[1e10,3]] into [[1e10 - 0.301, 3]], which is far
+        // below 10↑↑5 and does not square back to it.)
+        //   m == 3: W = 10^r0[0]. If W is a double the subtraction is exact.
+        //   otherwise W is far beyond double precision, W - log10(n) === W,
+        //   and the root equals x at representable precision.
+        var wVal = m === 3 ? Math.pow(10, r0[0]) : Infinity;
+        if (isFinite(wVal) && wVal < MAX_SAFE_INTEGER && wVal - Math.log10(n) > 0) {
+          newR0 = r0.slice(0);
+          newR0[0] = Math.log10(wVal - Math.log10(n));
+        } else {
+          return x.clone();
         }
       }
       var result = new MetaNum();

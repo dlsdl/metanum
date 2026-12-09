@@ -4898,6 +4898,41 @@ console.log("\n=== G10.35 Issue #35: tower-height encoded elementary operations 
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.45 follow-up to #35: elementary operations above the tetration slot,
+// and roots at ordinary tower heights
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.45 elementary operations on 10{k}h (k >= 3) and roots of 10^^h ===");
+(function () {
+  // 10^^^(10^16) is stored [[16,1,0,1]]: r0[2] is 0, the count sits at index 3.
+  // Every elementary function must leave such a value unchanged.
+  [[3, 1e16], [3, 1e20], [4, 2.125], [4, 1e16], [5, 1e20]].forEach(function (c) {
+    var x = MetaNum(10).arrow(c[0])(c[1]);
+    var tag = "G10.45 10{" + c[0] + "}" + c[1] + " ";
+    checkBool(tag + "log10 eq self", x.log10().eq(x), true);
+    checkBool(tag + "ln eq self", x.ln().eq(x), true);
+    checkBool(tag + "pow(2) eq self", x.pow(2).eq(x), true);
+    checkBool(tag + "sqrt eq self", x.sqrt().eq(x), true);
+    checkBool(tag + "root(3) eq self", x.root(3).eq(x), true);
+    checkBool(tag + "10^x eq self", MetaNum(10).pow(x).eq(x), true);
+    checkBool(tag + "exp eq self", x.exp().eq(x), true);
+  });
+  checkBool("G10.45 log10(10^^^1e16) is not 10^^^16",
+    MetaNum(10).arrow(3)(1e16).log10().gt(MetaNum(10).arrow(3)(1e6)), true);
+  // sqrt(10^^h) = 10^10^(W - log10 2) with W = 10^^(h-2): from h = 4.5 up W is
+  // beyond double precision, so the root equals x and squares back to it.
+  [4.125, 4.5, 5, 5.5, 6.5, 10, 100, 1e15].forEach(function (h) {
+    var x = MetaNum(10).tetr(h);
+    checkBool("G10.45 sqrt(10^^" + h + ")^2 eq self", x.sqrt().pow(2).eq(x), true);
+    checkBool("G10.45 root3(10^^" + h + ")^3 eq self", x.root(3).pow(3).eq(x), true);
+    checkBool("G10.45 sqrt(10^^" + h + ") eq self", x.sqrt().eq(x), true);
+  });
+  // heights where the root IS representable keep their exact value
+  checkArr("G10.45 sqrt(10^^4) storage", MetaNum(10).tetr(4).sqrt(), [[9999999999.69897, 2]]);
+  checkBool("G10.45 sqrt(10^^4)^2 eq self", MetaNum(10).tetr(4).sqrt().pow(2).eq(MetaNum(10).tetr(4)), true);
+  checkBool("G10.45 sqrt(10^^4) < 10^^4", MetaNum(10).tetr(4).sqrt().lt(MetaNum(10).tetr(4)), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.36 Issue #36: fact / gamma log-domain evaluation for huge arguments
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.36 Issue #36: factorial/gamma log-domain evaluation ===");
