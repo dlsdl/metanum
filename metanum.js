@@ -2273,6 +2273,10 @@
       if (other.eq(MetaNum.ZERO)) return MetaNum.ONE.clone();
       if (other.eq(MetaNum.ONE)) return t.clone();
       if (other.eq(2)) {
+        // 2{k}2 = 4 at every level. Without this the diagonal rule below
+        // (t{k}2 = t{k-1}t) calls itself with other = t = 2 again, k deep,
+        // and overflows the stack from about k = 5000.
+        if (t.eq(2)) return MetaNum(4);
         var diagArrowsNum = arrows.toNumber();
         // Only build directly when the whole diagonal fits r0; at/above
         // maxCols the value must go through the truncating branch below

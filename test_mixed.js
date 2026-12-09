@@ -4907,6 +4907,19 @@ console.log("\n=== G10.36 Issue #36: factorial/gamma log-domain evaluation ===")
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.49 2{k}2 = 4 for every k (stack overflow from about k = 5000)
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.49 2{k}2 = 4 ===");
+(function () {
+  [3, 100, 5000, 20000, 1e6, 1e15, 1e20].forEach(function (k) {
+    var r;
+    try { r = MetaNum(2).arrow(k)(2); } catch (e) { r = null; }
+    checkBool("G10.49 2{" + k + "}2 eq 4", r !== null && r.eq(4), true);
+  });
+  checkBool("G10.49 2{w}2 (aperiote) eq 4", MetaNum(2).aperiote(2).eq(4), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.37 Issue #37: slog closed-form continuity, monotonicity, round-trips
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.37 Issue #37: slog continuity and round-trips ===");
