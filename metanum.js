@@ -5127,6 +5127,14 @@
     var xNum = x.toNumber();
     if (!isFinite(xNum) || xNum < 1) xNum = 10;
     var r0 = [xNum, yNum];
+    // r0 = [x, y] reads as "y exponentials on x". A base that is already an
+    // E-form or a tower keeps its own r0 and gains y exponentials (or
+    // absorbs them), instead of falling back to 10 or sitting unnormalised
+    // in r0[0] — both made the result smaller for a larger base.
+    if (x.sign === 1 && x.layer === 0 && x.array.length === 1 && x.array[0].length >= 2) {
+      r0 = x.array[0].slice();
+      if (r0.length === 2) r0[1] = Math.min(r0[1] + yNum, MAX_SAFE_INTEGER);
+    }
     // 叠加 [1|ω] 与 [1|ω^ω] 行
     return Q._layerMarker(r0, 1, [[1, 0, 1]]);
   };
@@ -5142,6 +5150,17 @@
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       return Q._iteraperiateFinite(x, y);
+    }
+    // y beyond MAX_SAFE_INTEGER but still a plain E-form/tower: the finite
+    // form [x, y] is "y exponentials", i.e. 10↑↑y at this size, so continue
+    // it with the r0 of 10↑↑y. (The generic branch below writes y itself as
+    // the base, which re-reads y = 1e16 as [16, 2] = 10^10^16 — far below
+    // the y = 9e15 result — so the value dropped at 2^53.)
+    if (y.sign === 1 && y.layer === 0 && y.array.length === 1) {
+      var towerY = MetaNum.TEN.clone().tetr(y);
+      if (towerY.layer === 0 && towerY.array.length === 1 && !towerY.isNaN()) {
+        return Q._layerMarker(towerY.array[0], 1, [[1, 0, 1]]);
+      }
     }
     // ordinal / out-of-range operand: y plus the ω^ω+ω marker rows, merged
     // into canonical form (like terms fold: [[15,1],[1,1],[1,0,1]] →
