@@ -2205,6 +2205,108 @@
     return { bottom: b(), repeation: array[ptr][1], arrows: array[ptr][0] };
   }
 
+  // ── finite levels above maxCols ──────────────────────────────────────
+  // Levels >= maxCols have no slot in r0; they are stored as rows
+  // [count, level] meaning "apply 10{level} count times", sorted by level.
+  // The two helpers below build such values directly from the definition.
+
+  // x{L}(n+f) for L > maxCols, a plain base x and a non-integer height
+  // 0 < y <= MAX_SAFE_INTEGER, by the library's fractional-height rule
+  //   x{L}(n+f) = (x{L-1})^n (x^f),  and  x{L}(f) = x^f for 0 < f < 1.
+  // (x{L-1})^n (z) with z = x^f in [1, x) is n-1 applications on top of
+  // x{L-1}(z), which is the same problem one level down. So the result is a
+  // cascade of rows [n-1, L-1], [floor(z1)-1, L-2], ... that ends either at
+  // level maxCols (handed to the exact r0 engine) or when the row budget is
+  // used up (the remainder is floored: everything below is beneath the
+  // precision the array can hold). Iterative, so the cost does not grow
+  // with L.
+  function fractionalHeightAboveCols(x, L, y) {
+    if (y < 1) return x.pow(y);
+    var xNum = x.toNumber();
+    var rows = [];
+    var lvl = L, z = y;
+    var budget = MetaNum.maxRows - 2;
+    var res = null;
+    while (lvl > MetaNum.maxCols) {
+      var n = Math.floor(z);
+      var f = Number((z - n).toPrecision(15));
+      if (f === 0 || f === 1) { z = n + f; break; }
+      if (budget === 0) {
+        // truncate: x{lvl}(z) is at least x{lvl}(n) = (x{lvl-1})^(n-1)(x)
+        res = MetaNum(10);
+        if (n - 1 > 0) rows.push([n - 1, lvl - 1]);
+        break;
+      }
+      if (n - 1 > 0) rows.push([n - 1, lvl - 1]);
+      z = Math.pow(xNum, f);
+      lvl -= 1;
+      budget--;
+    }
+    if (res === null) res = x.arrow(lvl)(z);
+    if (res.layer > 0) return res;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      res = addOrdinalRow(res, rows[i][0], rows[i][1]);
+    }
+    return res.normalize();
+  }
+
+  // 10{L}(X) for L >= maxCols and a finite X beyond MAX_SAFE_INTEGER: one
+  // more application of level L on top of X.
+  //   X already has a level above L (or an ω-level row, or a layer):
+  //       10{L}(X) = X at this precision (the higher level absorbs it);
+  //   otherwise: the count at level L goes up by one.
+  // Returns null when X is not in a shape this rule covers.
+  function applyLevelAboveColsOnce(X, L) {
+    if (X.layer > 0) return X.clone();
+    var top = 0, i;
+    for (i = 1; i < X.array.length; i++) {
+      var row = X.array[i];
+      if (!row || row.length < 2) return null;
+      if (row.length >= 3) return X.clone();
+      if (row[0] > 0 && row[1] > top) top = row[1];
+    }
+    if (top === 0) {
+      var r0 = X.array[0];
+      for (i = r0.length - 1; i >= 1; i--) { if (r0[i] > 0) { top = i; break; } }
+    }
+    if (top > L) return X.clone();
+    var out = X.clone();
+    for (i = 1; i < out.array.length; i++) {
+      if (out.array[i].length === 2 && out.array[i][1] === L) {
+        out.array[i][0] = Math.min(out.array[i][0] + 1, MAX_SAFE_INTEGER);
+        return out.normalize();
+      }
+    }
+    if (out.array.length >= MetaNum.maxRows) dropLowestRowExactly(out);
+    out.array.push([1, L]);
+    return out.normalize();
+  }
+
+  // Make room for one more row by folding the lowest row into the base, the
+  // way the arrow builder truncates (base [10], next row +1), instead of
+  // letting normalize() drop it. With V0 = (10{m0})^c0 (B) the part being
+  // removed and [c1, m0+1] the next row:
+  //   B = 10            : V0 = 10{m0+1}(c0+1)
+  //   B = 10{m0}10      : V0 = 10{m0+1}(c0+2)   (r0 is the saturated chain)
+  // and (10{m0+1})^c1 (10{m0+1}(d)) = (10{m0+1})^(c1+1) (d), so the next
+  // row's count goes up by one over the base d. Anything else keeps a lower
+  // bound (B >= 10).
+  function dropLowestRowExactly(x) {
+    var low = x.array[1], next = x.array[2];
+    if (!low || !next || low.length !== 2 || next.length !== 2) return;
+    var r0 = x.array[0];
+    var saturated = r0.length === MetaNum.maxCols && r0[0] === 10000000000 && low[1] === MetaNum.maxCols;
+    for (var i = 1; saturated && i < r0.length; i++) if (r0[i] !== 8) saturated = false;
+    var d = low[0] + (saturated ? 2 : 1);
+    x.array.splice(1, 1);
+    if (next[1] === low[1] + 1 && d <= 10) {
+      x.array[0] = [d];
+      next[0] += 1;
+    } else {
+      x.array[0] = [10];
+    }
+  }
+
   // Canonical compact form of the smooth diagonal 10{L}(α), α numeric in
   // [1,10): r0=[1] plus one finite row [α, L-1].  The fractional row count
   // survives normalization and polarize climbs it back to t=α at level L-1, so
@@ -2322,6 +2424,29 @@
       // Structured finite argument at/below the boundary level
       // (e.g. 10{L}(10{k}10)): convert the raw application count to the
       // dlsdl smooth diagonal argument α and return 10{L+1}(α).
+      // Levels above maxCols with a plain base. Two cases are built straight
+      // from the definition instead of going through the diagonal/truncating
+      // branches below, which treated them as small whole heights:
+      //   - a huge operand (10{L}(10{L+1}h), 10{L}(1e100), ...): those
+      //     branches returned the compact [[1],[α,L]] spelling, which cmp
+      //     ranks differently from the expanded one (so
+      //     10{20}(10{21}3) != 10{21}4 and 10{22}(10{25}3) < 10{25}3), or
+      //     clamped the count to MAX_SAFE_INTEGER;
+      //   - a fractional height on a whole base: lost above maxCols + 10,
+      //     written as a fractional row count above 100, and treated as
+      //     >= 1 below 1.
+      if (arrowsNum >= MetaNum.maxCols && isSimple(t) && !isSmall(t) &&
+          t.toNumber() >= 2 && other.sign === 1) {
+        if (!isFinite(yNumPre) || yNumPre > MAX_SAFE_INTEGER) {
+          var onceMore = applyLevelAboveColsOnce(other, arrowsNum);
+          if (onceMore !== null) return onceMore;
+        } else if (boundaryFractional && arrowsNum > MetaNum.maxCols && t.isint()) {
+          // (whole bases only: for a non-integer base the truncating branch
+          // encodes x-2 as a fractional per-level count, which the root
+          // solvers read back, so that encoding is left as it is)
+          return fractionalHeightAboveCols(t, arrowsNum, yNumPre);
+        }
+      }
       var otherFiniteChain = other.layer === 0 &&
         other.array.slice(1).every(function (rr) { return rr.length === 2; });
       var otherHasChain = other.array[0].length >= 2 || other.array.length >= 2;

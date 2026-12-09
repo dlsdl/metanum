@@ -5059,6 +5059,45 @@ console.log("\n=== G10.38 Issue #38: fractional-height construction at k >= 20 =
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.46 follow-up to #38: arrow(k)(h) above maxCols — fractional heights at
+// any level, heights below 1, and a huge operand
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.46 arrow(k)(h) above maxCols ===");
+(function () {
+  var A = function (k, h) { return MetaNum(10).arrow(k)(h); };
+  var LEVELS = [21, 25, 30, 31, 32, 40, 41, 100, 1000, 1e6, 1e15];
+  var HS = [0.25, 0.5, 0.875, 1, 1.25, 1.5, 1.875, 2, 2.5, 2.875, 3, 3.5, 10, 10.5, 100, 100.5, 1e6];
+  LEVELS.forEach(function (k) {
+    var ok = true, where = "";
+    for (var i = 1; i < HS.length; i++) {
+      if (A(k, HS[i]).lt(A(k, HS[i - 1]))) { ok = false; where = " (decreases " + HS[i - 1] + " -> " + HS[i] + ")"; break; }
+    }
+    checkBool("G10.46 10{" + k + "}h non-decreasing in h" + where, ok, true);
+    checkBool("G10.46 10{" + k + "}1.875 < 10{" + k + "}2", A(k, 1.875).lt(A(k, 2)), true);
+    checkBool("G10.46 10{" + k + "}2.5 strictly between 2 and 3", A(k, 2.5).gt(A(k, 2)) && A(k, 2.5).lt(A(k, 3)), true);
+    // x{k}f = x^f for 0 < f < 1, as at every level up to maxCols
+    checkArr("G10.46 10{" + k + "}0.5 = 10^0.5", A(k, 0.5), [[Math.pow(10, 0.5)]]);
+    // no fractional row counts ("only array[0][0] is fractional")
+    var v = A(k, 100.5), whole = true;
+    for (var r = 1; r < v.array.length; r++) if (v.array[r][0] !== Math.floor(v.array[r][0])) whole = false;
+    checkBool("G10.46 10{" + k + "}100.5 has whole row counts", whole, true);
+  });
+  // the defining recursion a{k}(h+1) = a{k-1}(a{k}h), which applies level k-1 to a huge operand
+  [21, 22, 25, 30, 31, 39, 40, 41, 42, 50, 100, 1000].forEach(function (k) {
+    [1.25, 1.5, 2, 2.5, 3, 3.5, 4, 9, 10, 11].forEach(function (h) {
+      checkBool("G10.46 10{" + (k - 1) + "}(10{" + k + "}" + h + ") eq 10{" + k + "}" + (h + 1),
+        MetaNum(10).arrow(k - 1)(A(k, h)).eq(A(k, h + 1)), true);
+    });
+  });
+  // a lower level applied to a value that already has a higher one is absorbed, never smaller
+  checkBool("G10.46 10{22}(10{25}3) eq 10{25}3", MetaNum(10).arrow(22)(A(25, 3)).eq(A(25, 3)), true);
+  checkArr("G10.46 10{21}(1e100) storage", MetaNum(10).arrow(21)(MetaNum("1e100")), [[100, 1], [1, 21]]);
+  checkBool("G10.46 10{21}(1e100) < 10{21}(1e200)", MetaNum(10).arrow(21)(MetaNum("1e100")).lt(MetaNum(10).arrow(21)(MetaNum("1e200"))), true);
+  // levels 21..30 are unchanged by this rewrite
+  checkArr("G10.46 10{21}2.5 storage (unchanged)", A(21, 2.5), [[26.289193004534752, 1, 4, 5, 0, 4, 1, 0, 7, 7, 0, 7, 1, 3, 4, 6, 5, 1, 0, 2], [1, 20]]);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.39 Issue #39: letter notation for k >= 21 arrows
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.39 Issue #39: letter notation at k >= 21 ===");
