@@ -2385,6 +2385,7 @@
       if (other.sign === -1 || other.sign === -2) return MetaNum.NaN.clone();
       if (other.eq(MetaNum.ZERO)) return MetaNum.ONE.clone();
       if (other.eq(MetaNum.ONE)) return t.clone();
+      if (t.eq(MetaNum.ONE)) return MetaNum.ONE.clone();
       if (other.eq(2)) {
         // 2{k}2 = 4 at every level. Without this the diagonal rule below
         // (t{k}2 = t{k-1}t) calls itself with other = t = 2 again, k deep,
