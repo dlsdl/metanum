@@ -1599,11 +1599,16 @@
   P.floor = function () {
     if (this.isNaN() || this.isInfinite()) return this.clone();
     if (isSmall(this)) {
-      // Small positive → 0, small negative → -1
+      if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 1) {
+        var sm = 1 / this.array[0][0];
+        return new MetaNum(Math.floor(this.sign === -2 ? -sm : sm));
+      }
+      // Tiny sub-unit: positive → 0, negative → -1
       return this.sign === 2 ? MetaNum.ZERO.clone() : MetaNum.NEGATIVE_ONE.clone();
     }
     if (this.layer > 0 || this.array.length > 1 || this.array[0].length > 1) return this.clone();
-    return new MetaNum(Math.floor(this.array[0][0]));
+    var v = this.sign === -1 ? -this.array[0][0] : this.array[0][0];
+    return new MetaNum(Math.floor(v));
   };
   Q.floor = function (x) {
     return new MetaNum(x).floor();
@@ -1612,11 +1617,16 @@
   P.ceiling = P.ceil = function () {
     if (this.isNaN() || this.isInfinite()) return this.clone();
     if (isSmall(this)) {
-      // Small positive → 1, small negative → 0
+      if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 1) {
+        var sm = 1 / this.array[0][0];
+        return new MetaNum(Math.ceil(this.sign === -2 ? -sm : sm));
+      }
+      // Tiny sub-unit: positive → 1, negative → 0
       return this.sign === 2 ? MetaNum.ONE.clone() : MetaNum.ZERO.clone();
     }
     if (this.layer > 0 || this.array.length > 1 || this.array[0].length > 1) return this.clone();
-    return new MetaNum(Math.ceil(this.array[0][0]));
+    var v = this.sign === -1 ? -this.array[0][0] : this.array[0][0];
+    return new MetaNum(Math.ceil(v));
   };
   Q.ceiling = Q.ceil = function (x) {
     return new MetaNum(x).ceil();
@@ -1624,9 +1634,16 @@
 
   P.round = function () {
     if (this.isNaN() || this.isInfinite()) return this.clone();
-    if (isSmall(this)) return MetaNum.ZERO.clone();
+    if (isSmall(this)) {
+      if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 1) {
+        var sm = 1 / this.array[0][0];
+        return new MetaNum(Math.round(this.sign === -2 ? -sm : sm));
+      }
+      return MetaNum.ZERO.clone();
+    }
     if (this.layer > 0 || this.array.length > 1 || this.array[0].length > 1) return this.clone();
-    return new MetaNum(Math.round(this.array[0][0]));
+    var v = this.sign === -1 ? -this.array[0][0] : this.array[0][0];
+    return new MetaNum(Math.round(v));
   };
   Q.round = function (x) {
     return new MetaNum(x).round();

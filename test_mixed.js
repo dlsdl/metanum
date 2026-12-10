@@ -5344,6 +5344,24 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.44: floor / ceil / round on negative and sub-unit values
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.44: floor / ceil / round sign and sub-unit semantics ===");
+(function () {
+  var cases = [-3.9, -3.1, -3, -0.7, -0.5, -0.3, 0, 0.3, 0.5, 0.7, 3, 3.1, 3.9];
+  for (var i = 0; i < cases.length; i++) {
+    var v = cases[i];
+    var m = new MetaNum(v);
+    checkBool("G10.44 floor(" + v + ")", m.floor().eq(Math.floor(v)), true);
+    checkBool("G10.44 ceil(" + v + ")", m.ceil().eq(Math.ceil(v)), true);
+    checkBool("G10.44 round(" + v + ")", m.round().eq(Math.round(v)), true);
+  }
+  checkBool("G10.44 tiny sub-unit floor/ceil/round",
+    new MetaNum(1e-320).floor().eq(0) && new MetaNum(1e-320).ceil().eq(1) && new MetaNum(1e-320).round().eq(0) &&
+    new MetaNum(-1e-320).floor().eq(-1) && new MetaNum(-1e-320).ceil().eq(0) && new MetaNum(-1e-320).round().eq(0), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");
