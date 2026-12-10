@@ -862,10 +862,21 @@
   // [[16, 1, 1]]). Returns true only when H exceeds double precision, so
   // H ± 1 === H and elementary ops on the tower are representation-level
   // identity. H is representable iff r0[1] === 0 and r0[0] ≤ log10(MSI).
+  //
+  // The same holds one or more levels up: r0 = [a, b, 0, c] is 10↑↑↑(10^a)
+  // (b = 1), and in general any count at index >= 2 means the outermost
+  // operator is tetration or higher applied to an argument beyond double
+  // precision. So the test is "some count at index >= 2", not only index 2:
+  // with r0[2] === 0 the old test missed 10↑↑↑(10^16) = [[16, 1, 0, 1]] and
+  // log10 decremented r0[1], giving 10↑↑↑16.
   function isTowerHeightEncoded(x) {
-    if (!(x.layer === 0 && x.array.length === 1 &&
-          x.array[0].length >= 3 && x.array[0][2] > 0)) return false;
+    if (!(x.layer === 0 && x.array.length === 1 && x.array[0].length >= 3)) return false;
     var r0 = x.array[0];
+    var hasHigher = false;
+    for (var i = 2; i < r0.length; i++) {
+      if (r0[i] > 0) { hasHigher = true; break; }
+    }
+    if (!hasHigher) return false;
     return r0[1] > 0 || r0[0] > Math.log10(MAX_SAFE_INTEGER);
   }
 
@@ -1370,21 +1381,21 @@
           newR0[0] = r0[0] - Math.log10(n);
         }
       } else {
-        // E^m with m >= 3 (F, G, ... level)
-        // V = 10^U where U = E^(m-1)(r0[0]).  V^(1/n) = 10^(U/n)
-        // U = 10^V', so U/n = 10^V'/n = 10^(V' - log10(n))  when V' is still a pure tower
-        // Since m >= 3, we can subtract log10(n) from r0[0] at level m-2, but we only have
-        // a flat r0; the best uniform approximation is to subtract log10(n) from the base.
-        newR0 = r0.slice(0);
-        newR0[0] = r0[0] - Math.log10(n);
-        if (newR0[0] <= 0) {
-          // subtraction would collapse the bottom: try to unwrap one level instead
-          // approximate: reduce the level by 1 and replace r0[0] by (10^r0[0] / n) if computable
-          // if not computable, just keep the small value (log-scale effects dominate anyway)
-          var powVal2 = Math.pow(10, r0[0]);
-          if (isFinite(powVal2) && powVal2 / n > 0) {
-            newR0 = [powVal2 / n, m - 1];
-          }
+        // E^m with m >= 3: V = 10^U, U = 10^W, W = E^(m-2)(r0[0]), and
+        //   root_n(V) = 10^(U/n) = 10^10^(W - log10(n)).
+        // The change lands on W, two exponentials below the top — never on
+        // r0[0] directly. (Subtracting log10(n) from r0[0] turned
+        // sqrt(10↑↑5) = [[1e10,3]] into [[1e10 - 0.301, 3]], which is far
+        // below 10↑↑5 and does not square back to it.)
+        //   m == 3: W = 10^r0[0]. If W is a double the subtraction is exact.
+        //   otherwise W is far beyond double precision, W - log10(n) === W,
+        //   and the root equals x at representable precision.
+        var wVal = m === 3 ? Math.pow(10, r0[0]) : Infinity;
+        if (isFinite(wVal) && wVal < MAX_SAFE_INTEGER && wVal - Math.log10(n) > 0) {
+          newR0 = r0.slice(0);
+          newR0[0] = Math.log10(wVal - Math.log10(n));
+        } else {
+          return x.clone();
         }
       }
       var result = new MetaNum();
@@ -2210,6 +2221,108 @@
     return { bottom: b(), repeation: array[ptr][1], arrows: array[ptr][0] };
   }
 
+  // ── finite levels above maxCols ──────────────────────────────────────
+  // Levels >= maxCols have no slot in r0; they are stored as rows
+  // [count, level] meaning "apply 10{level} count times", sorted by level.
+  // The two helpers below build such values directly from the definition.
+
+  // x{L}(n+f) for L > maxCols, a plain base x and a non-integer height
+  // 0 < y <= MAX_SAFE_INTEGER, by the library's fractional-height rule
+  //   x{L}(n+f) = (x{L-1})^n (x^f),  and  x{L}(f) = x^f for 0 < f < 1.
+  // (x{L-1})^n (z) with z = x^f in [1, x) is n-1 applications on top of
+  // x{L-1}(z), which is the same problem one level down. So the result is a
+  // cascade of rows [n-1, L-1], [floor(z1)-1, L-2], ... that ends either at
+  // level maxCols (handed to the exact r0 engine) or when the row budget is
+  // used up (the remainder is floored: everything below is beneath the
+  // precision the array can hold). Iterative, so the cost does not grow
+  // with L.
+  function fractionalHeightAboveCols(x, L, y) {
+    if (y < 1) return x.pow(y);
+    var xNum = x.toNumber();
+    var rows = [];
+    var lvl = L, z = y;
+    var budget = MetaNum.maxRows - 2;
+    var res = null;
+    while (lvl > MetaNum.maxCols) {
+      var n = Math.floor(z);
+      var f = Number((z - n).toPrecision(15));
+      if (f === 0 || f === 1) { z = n + f; break; }
+      if (budget === 0) {
+        // truncate: x{lvl}(z) is at least x{lvl}(n) = (x{lvl-1})^(n-1)(x)
+        res = MetaNum(10);
+        if (n - 1 > 0) rows.push([n - 1, lvl - 1]);
+        break;
+      }
+      if (n - 1 > 0) rows.push([n - 1, lvl - 1]);
+      z = Math.pow(xNum, f);
+      lvl -= 1;
+      budget--;
+    }
+    if (res === null) res = x.arrow(lvl)(z);
+    if (res.layer > 0) return res;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      res = addOrdinalRow(res, rows[i][0], rows[i][1]);
+    }
+    return res.normalize();
+  }
+
+  // 10{L}(X) for L >= maxCols and a finite X beyond MAX_SAFE_INTEGER: one
+  // more application of level L on top of X.
+  //   X already has a level above L (or an ω-level row, or a layer):
+  //       10{L}(X) = X at this precision (the higher level absorbs it);
+  //   otherwise: the count at level L goes up by one.
+  // Returns null when X is not in a shape this rule covers.
+  function applyLevelAboveColsOnce(X, L) {
+    if (X.layer > 0) return X.clone();
+    var top = 0, i;
+    for (i = 1; i < X.array.length; i++) {
+      var row = X.array[i];
+      if (!row || row.length < 2) return null;
+      if (row.length >= 3) return X.clone();
+      if (row[0] > 0 && row[1] > top) top = row[1];
+    }
+    if (top === 0) {
+      var r0 = X.array[0];
+      for (i = r0.length - 1; i >= 1; i--) { if (r0[i] > 0) { top = i; break; } }
+    }
+    if (top > L) return X.clone();
+    var out = X.clone();
+    for (i = 1; i < out.array.length; i++) {
+      if (out.array[i].length === 2 && out.array[i][1] === L) {
+        out.array[i][0] = Math.min(out.array[i][0] + 1, MAX_SAFE_INTEGER);
+        return out.normalize();
+      }
+    }
+    if (out.array.length >= MetaNum.maxRows) dropLowestRowExactly(out);
+    out.array.push([1, L]);
+    return out.normalize();
+  }
+
+  // Make room for one more row by folding the lowest row into the base, the
+  // way the arrow builder truncates (base [10], next row +1), instead of
+  // letting normalize() drop it. With V0 = (10{m0})^c0 (B) the part being
+  // removed and [c1, m0+1] the next row:
+  //   B = 10            : V0 = 10{m0+1}(c0+1)
+  //   B = 10{m0}10      : V0 = 10{m0+1}(c0+2)   (r0 is the saturated chain)
+  // and (10{m0+1})^c1 (10{m0+1}(d)) = (10{m0+1})^(c1+1) (d), so the next
+  // row's count goes up by one over the base d. Anything else keeps a lower
+  // bound (B >= 10).
+  function dropLowestRowExactly(x) {
+    var low = x.array[1], next = x.array[2];
+    if (!low || !next || low.length !== 2 || next.length !== 2) return;
+    var r0 = x.array[0];
+    var saturated = r0.length === MetaNum.maxCols && r0[0] === 10000000000 && low[1] === MetaNum.maxCols;
+    for (var i = 1; saturated && i < r0.length; i++) if (r0[i] !== 8) saturated = false;
+    var d = low[0] + (saturated ? 2 : 1);
+    x.array.splice(1, 1);
+    if (next[1] === low[1] + 1 && d <= 10) {
+      x.array[0] = [d];
+      next[0] += 1;
+    } else {
+      x.array[0] = [10];
+    }
+  }
+
   // Canonical compact form of the smooth diagonal 10{L}(α), α numeric in
   // [1,10): r0=[1] plus one finite row [α, L-1].  The fractional row count
   // survives normalization and polarize climbs it back to t=α at level L-1, so
@@ -2278,6 +2391,10 @@
       if (other.eq(MetaNum.ZERO)) return MetaNum.ONE.clone();
       if (other.eq(MetaNum.ONE)) return t.clone();
       if (other.eq(2)) {
+        // 2{k}2 = 4 at every level. Without this the diagonal rule below
+        // (t{k}2 = t{k-1}t) calls itself with other = t = 2 again, k deep,
+        // and overflows the stack from about k = 5000.
+        if (t.eq(2)) return MetaNum(4);
         var diagArrowsNum = arrows.toNumber();
         // Only build directly when the whole diagonal fits r0; at/above
         // maxCols the value must go through the truncating branch below
@@ -2323,6 +2440,29 @@
       // Structured finite argument at/below the boundary level
       // (e.g. 10{L}(10{k}10)): convert the raw application count to the
       // dlsdl smooth diagonal argument α and return 10{L+1}(α).
+      // Levels above maxCols with a plain base. Two cases are built straight
+      // from the definition instead of going through the diagonal/truncating
+      // branches below, which treated them as small whole heights:
+      //   - a huge operand (10{L}(10{L+1}h), 10{L}(1e100), ...): those
+      //     branches returned the compact [[1],[α,L]] spelling, which cmp
+      //     ranks differently from the expanded one (so
+      //     10{20}(10{21}3) != 10{21}4 and 10{22}(10{25}3) < 10{25}3), or
+      //     clamped the count to MAX_SAFE_INTEGER;
+      //   - a fractional height on a whole base: lost above maxCols + 10,
+      //     written as a fractional row count above 100, and treated as
+      //     >= 1 below 1.
+      if (arrowsNum >= MetaNum.maxCols && isSimple(t) && !isSmall(t) &&
+          t.toNumber() >= 2 && other.sign === 1) {
+        if (!isFinite(yNumPre) || yNumPre > MAX_SAFE_INTEGER) {
+          var onceMore = applyLevelAboveColsOnce(other, arrowsNum);
+          if (onceMore !== null) return onceMore;
+        } else if (boundaryFractional && arrowsNum > MetaNum.maxCols && t.isint()) {
+          // (whole bases only: for a non-integer base the truncating branch
+          // encodes x-2 as a fractional per-level count, which the root
+          // solvers read back, so that encoding is left as it is)
+          return fractionalHeightAboveCols(t, arrowsNum, yNumPre);
+        }
+      }
       var otherFiniteChain = other.layer === 0 &&
         other.array.slice(1).every(function (rr) { return rr.length === 2; });
       var otherHasChain = other.array[0].length >= 2 || other.array.length >= 2;
@@ -5132,6 +5272,14 @@
     var xNum = x.toNumber();
     if (!isFinite(xNum) || xNum < 1) xNum = 10;
     var r0 = [xNum, yNum];
+    // r0 = [x, y] reads as "y exponentials on x". A base that is already an
+    // E-form or a tower keeps its own r0 and gains y exponentials (or
+    // absorbs them), instead of falling back to 10 or sitting unnormalised
+    // in r0[0] — both made the result smaller for a larger base.
+    if (x.sign === 1 && x.layer === 0 && x.array.length === 1 && x.array[0].length >= 2) {
+      r0 = x.array[0].slice();
+      if (r0.length === 2) r0[1] = Math.min(r0[1] + yNum, MAX_SAFE_INTEGER);
+    }
     // 叠加 [1|ω] 与 [1|ω^ω] 行
     return Q._layerMarker(r0, 1, [[1, 0, 1]]);
   };
@@ -5147,6 +5295,17 @@
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       return Q._iteraperiateFinite(x, y);
+    }
+    // y beyond MAX_SAFE_INTEGER but still a plain E-form/tower: the finite
+    // form [x, y] is "y exponentials", i.e. 10↑↑y at this size, so continue
+    // it with the r0 of 10↑↑y. (The generic branch below writes y itself as
+    // the base, which re-reads y = 1e16 as [16, 2] = 10^10^16 — far below
+    // the y = 9e15 result — so the value dropped at 2^53.)
+    if (y.sign === 1 && y.layer === 0 && y.array.length === 1) {
+      var towerY = MetaNum.TEN.clone().tetr(y);
+      if (towerY.layer === 0 && towerY.array.length === 1 && !towerY.isNaN()) {
+        return Q._layerMarker(towerY.array[0], 1, [[1, 0, 1]]);
+      }
     }
     // ordinal / out-of-range operand: y plus the ω^ω+ω marker rows, merged
     // into canonical form (like terms fold: [[15,1],[1,1],[1,0,1]] →
@@ -6481,7 +6640,10 @@
     // Displays group digits with commas ("29,657", "1,000,000") — strip them
     // so every format() output parses back (digit-comma-digit only, so BEAF
     // strings like "{10, 16}" and JSON payloads are untouched).
-    s = s.replace(/(\d),(?=\d)/g, "$1");
+    // Not inside array notation: toString() falls back to "[10] [2,25506] [1,0,1]"
+    // for values with no letter form, and there the commas separate entries
+    // ("[2,25506]" must not become "[225506]").
+    if (s.indexOf("[") === -1) s = s.replace(/(\d),(?=\d)/g, "$1");
     if (s === "" || s === "0") {
       return x;
     }
@@ -6916,18 +7078,25 @@
       //   "3Aa25 100"                        high finite level (> 22) with base
       //   "AaAa E^8 100" / "F^9 EE100"       compact tokens + spaced chain
       // Must come before aaMatch so "3Aa25 100" keeps its trailing base.
-      var chainMatch = rem.match(/^((?:[A-Z][a-z]+)*)((?:(?:[A-Z]+\^\d+|\d+Aa\d+)\s+)+)([A-Z]*)(\d+(?:\.\d+)?)\s*$/);
+      // toString() separates every token with a space as soon as one token
+      // carries a ^count ("F E^7 3117", "AaH F^104 E^38 10303.78",
+      // "Aa^8 N^5 M^8 22075420157128.625"), so tokens WITHOUT a ^count can be
+      // followed by a space too, and ordinal tokens can carry a ^count. The
+      // old pattern required "^count" before every space and returned 0 for
+      // those strings.
+      var chainMatch = rem.match(/^((?:[A-Z][a-z]+(?:\^\d+)?\s*)*)((?:(?:[A-Z]+(?:\^\d+)?|\d+Aa\d+)\s+)+)([A-Z]*)(\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?)\s*$/);
       if (chainMatch) {
         var chainOk = true;
         var chainFin = {};
-        var chainTokRe = /([A-Z]+)\^(\d+)|(\d+)Aa(\d+)/g;
+        var chainTokRe = /(\d+)Aa(\d+)|([A-Z]+)(?:\^(\d+))?/g;
         var chainTokM;
         while ((chainTokM = chainTokRe.exec(chainMatch[2])) !== null) {
           var cLevel, cCount;
-          if (chainTokM[1] !== undefined) {
+          if (chainTokM[3] !== undefined) {
             // "GF^2": every letter counts 1 except the last, which gets ^N
-            var cLetters = chainTokM[1];
-            cCount = parseInt(chainTokM[2], 10);
+            // ("GF" alone: every letter counts 1)
+            var cLetters = chainTokM[3];
+            cCount = chainTokM[4] !== undefined ? parseInt(chainTokM[4], 10) : 1;
             for (var cli = 0; cli < cLetters.length; cli++) {
               var clLevel = cLetters.charCodeAt(cli) - 68; // E->1, F->2, ...
               if (clLevel < 1 || clLevel > 99) { chainOk = false; break; }
@@ -6935,8 +7104,8 @@
             }
             if (!chainOk) break;
           } else {
-            cLevel = parseInt(chainTokM[4], 10);
-            cCount = parseInt(chainTokM[3], 10);
+            cLevel = parseInt(chainTokM[2], 10);
+            cCount = parseInt(chainTokM[1], 10);
             // Levels beyond maxCols are fine: normalize converts the r0
             // overflow into finite-level ordinal rows [count, level]
             if (cLevel < 1 || cLevel > 99) { chainOk = false; break; }
@@ -6961,15 +7130,16 @@
             // compact ordinal tokens (group 1, e.g. "AaAa") -> ordinal rows,
             // same row-building logic as the oaMatch handler below
             var chainOrd = chainMatch[1] || "";
-            var chainOrdRe = /[A-Z][a-z]+/g;
+            var chainOrdRe = /([A-Z][a-z]+)(?:\^(\d+))?/g;
             var chainOrdM;
             var chainGroups = [];
             while ((chainOrdM = chainOrdRe.exec(chainOrd)) !== null) {
-              var ctk = chainOrdM[0];
+              var ctk = chainOrdM[1];
+              var ctkCount = chainOrdM[2] !== undefined ? parseInt(chainOrdM[2], 10) : 1;
               if (chainGroups.length > 0 && chainGroups[chainGroups.length - 1].token === ctk) {
-                chainGroups[chainGroups.length - 1].count++;
+                chainGroups[chainGroups.length - 1].count += ctkCount;
               } else {
-                chainGroups.push({ token: ctk, count: 1 });
+                chainGroups.push({ token: ctk, count: ctkCount });
               }
             }
             var chainRows = [];
