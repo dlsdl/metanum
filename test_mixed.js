@@ -4805,6 +4805,34 @@ console.log("\n=== G9.13 input immutability, config isolation and determinism (1
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.48 toString() output must parse back: spaced chains and array notation
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.48 toString round-trip: spaced chains and array notation ===");
+(function () {
+  // strings toString() itself produces; each used to parse to 0 or to a different number
+  ["F E^7 3117.1779252", "AaFFF E^7 3117.1779252", "AaH F^104 E^38 10303.7889938", "G E^28 33.9467366",
+    "Aa^8 N^5 M^8 L^8 K J I^4 HHH G^6 F^4 E^4 22075420157128.625",
+    "Ac^8 Ab^8 Aa^8 N MM L^7 K^8 J I F EE 680026518.2484411",
+    "[10] [2,25506] [1,25507] [1,0,1]"].forEach(function (str) {
+    var v = MetaNum(str);
+    checkBool("G10.48 \"" + str + "\" is not 0", v.eq(0), false);
+    checkBool("G10.48 \"" + str + "\" is stable under print and parse", MetaNum(v.toString()).eq(v), true);
+  });
+  checkArr("G10.48 \"F E^7 3117\" storage", MetaNum("F E^7 3117"), [[3117, 7, 1]]);
+  checkArr("G10.48 \"[10] [2,25506] [1,0,1]\" storage", MetaNum("[10] [2,25506] [1,0,1]"), [[10], [2, 25506], [1, 0, 1]]);
+  // values, not strings: x → toString → parse → same x
+  [MetaNum(10).expande(2.5), MetaNum(3).expande(3.25), MetaNum(3).expande(3.75), MetaNum(10).explode(1.25),
+    MetaNum(10).explode(1.5), MetaNum.hardy(9e10), MetaNum(10).arrow(4)(2.5)].forEach(function (v, i) {
+    var back = MetaNum(v.toString());
+    checkBool("G10.48 value round-trip #" + i + " (" + v.toString().slice(0, 40) + ")", back.eq_tolerance(v, 1e-6) || back.eq(v) ||
+      JSON.stringify(back.array.slice(1)) === JSON.stringify(v.array.slice(1)) && back.array[0].length === v.array[0].length, true);
+  });
+  // thousands separators still parse outside array notation
+  checkOp("G10.48 \"29,657\"", MetaNum("29,657"), 29657);
+  checkOp("G10.48 \"1,000,000\"", MetaNum("1,000,000"), 1000000);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.35 Issue #35: log10 / ln / sqrt / pow / 10^x on 10↑↑h for h >= 1e16
 // 未饱和区（h ≤ 9.007e15）逐字快照保护；饱和区（h ≥ 1e16）按精度饱和值不变。
 // ───────────────────────────────────────────────────────────────────────────
@@ -4870,6 +4898,41 @@ console.log("\n=== G10.35 Issue #35: tower-height encoded elementary operations 
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.45 follow-up to #35: elementary operations above the tetration slot,
+// and roots at ordinary tower heights
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.45 elementary operations on 10{k}h (k >= 3) and roots of 10^^h ===");
+(function () {
+  // 10^^^(10^16) is stored [[16,1,0,1]]: r0[2] is 0, the count sits at index 3.
+  // Every elementary function must leave such a value unchanged.
+  [[3, 1e16], [3, 1e20], [4, 2.125], [4, 1e16], [5, 1e20]].forEach(function (c) {
+    var x = MetaNum(10).arrow(c[0])(c[1]);
+    var tag = "G10.45 10{" + c[0] + "}" + c[1] + " ";
+    checkBool(tag + "log10 eq self", x.log10().eq(x), true);
+    checkBool(tag + "ln eq self", x.ln().eq(x), true);
+    checkBool(tag + "pow(2) eq self", x.pow(2).eq(x), true);
+    checkBool(tag + "sqrt eq self", x.sqrt().eq(x), true);
+    checkBool(tag + "root(3) eq self", x.root(3).eq(x), true);
+    checkBool(tag + "10^x eq self", MetaNum(10).pow(x).eq(x), true);
+    checkBool(tag + "exp eq self", x.exp().eq(x), true);
+  });
+  checkBool("G10.45 log10(10^^^1e16) is not 10^^^16",
+    MetaNum(10).arrow(3)(1e16).log10().gt(MetaNum(10).arrow(3)(1e6)), true);
+  // sqrt(10^^h) = 10^10^(W - log10 2) with W = 10^^(h-2): from h = 4.5 up W is
+  // beyond double precision, so the root equals x and squares back to it.
+  [4.125, 4.5, 5, 5.5, 6.5, 10, 100, 1e15].forEach(function (h) {
+    var x = MetaNum(10).tetr(h);
+    checkBool("G10.45 sqrt(10^^" + h + ")^2 eq self", x.sqrt().pow(2).eq(x), true);
+    checkBool("G10.45 root3(10^^" + h + ")^3 eq self", x.root(3).pow(3).eq(x), true);
+    checkBool("G10.45 sqrt(10^^" + h + ") eq self", x.sqrt().eq(x), true);
+  });
+  // heights where the root IS representable keep their exact value
+  checkArr("G10.45 sqrt(10^^4) storage", MetaNum(10).tetr(4).sqrt(), [[9999999999.69897, 2]]);
+  checkBool("G10.45 sqrt(10^^4)^2 eq self", MetaNum(10).tetr(4).sqrt().pow(2).eq(MetaNum(10).tetr(4)), true);
+  checkBool("G10.45 sqrt(10^^4) < 10^^4", MetaNum(10).tetr(4).sqrt().lt(MetaNum(10).tetr(4)), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.36 Issue #36: fact / gamma log-domain evaluation for huge arguments
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.36 Issue #36: factorial/gamma log-domain evaluation ===");
@@ -4904,6 +4967,19 @@ console.log("\n=== G10.36 Issue #36: factorial/gamma log-domain evaluation ===")
   for (var j = 1; j < seq.length; j++) {
     checkBool("G10.36 monotone fact " + j, seq[j - 1].lt(seq[j]), true);
   }
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.49 2{k}2 = 4 for every k (stack overflow from about k = 5000)
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.49 2{k}2 = 4 ===");
+(function () {
+  [3, 100, 5000, 20000, 1e6, 1e15, 1e20].forEach(function (k) {
+    var r;
+    try { r = MetaNum(2).arrow(k)(2); } catch (e) { r = null; }
+    checkBool("G10.49 2{" + k + "}2 eq 4", r !== null && r.eq(4), true);
+  });
+  checkBool("G10.49 2{w}2 (aperiote) eq 4", MetaNum(2).aperiote(2).eq(4), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -5015,6 +5091,45 @@ console.log("\n=== G10.38 Issue #38: fractional-height construction at k >= 20 =
         vFrac.lt(A(ks[ki], hCeil)), true);
     }
   }
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.46 follow-up to #38: arrow(k)(h) above maxCols — fractional heights at
+// any level, heights below 1, and a huge operand
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.46 arrow(k)(h) above maxCols ===");
+(function () {
+  var A = function (k, h) { return MetaNum(10).arrow(k)(h); };
+  var LEVELS = [21, 25, 30, 31, 32, 40, 41, 100, 1000, 1e6, 1e15];
+  var HS = [0.25, 0.5, 0.875, 1, 1.25, 1.5, 1.875, 2, 2.5, 2.875, 3, 3.5, 10, 10.5, 100, 100.5, 1e6];
+  LEVELS.forEach(function (k) {
+    var ok = true, where = "";
+    for (var i = 1; i < HS.length; i++) {
+      if (A(k, HS[i]).lt(A(k, HS[i - 1]))) { ok = false; where = " (decreases " + HS[i - 1] + " -> " + HS[i] + ")"; break; }
+    }
+    checkBool("G10.46 10{" + k + "}h non-decreasing in h" + where, ok, true);
+    checkBool("G10.46 10{" + k + "}1.875 < 10{" + k + "}2", A(k, 1.875).lt(A(k, 2)), true);
+    checkBool("G10.46 10{" + k + "}2.5 strictly between 2 and 3", A(k, 2.5).gt(A(k, 2)) && A(k, 2.5).lt(A(k, 3)), true);
+    // x{k}f = x^f for 0 < f < 1, as at every level up to maxCols
+    checkArr("G10.46 10{" + k + "}0.5 = 10^0.5", A(k, 0.5), [[Math.pow(10, 0.5)]]);
+    // no fractional row counts ("only array[0][0] is fractional")
+    var v = A(k, 100.5), whole = true;
+    for (var r = 1; r < v.array.length; r++) if (v.array[r][0] !== Math.floor(v.array[r][0])) whole = false;
+    checkBool("G10.46 10{" + k + "}100.5 has whole row counts", whole, true);
+  });
+  // the defining recursion a{k}(h+1) = a{k-1}(a{k}h), which applies level k-1 to a huge operand
+  [21, 22, 25, 30, 31, 39, 40, 41, 42, 50, 100, 1000].forEach(function (k) {
+    [1.25, 1.5, 2, 2.5, 3, 3.5, 4, 9, 10, 11].forEach(function (h) {
+      checkBool("G10.46 10{" + (k - 1) + "}(10{" + k + "}" + h + ") eq 10{" + k + "}" + (h + 1),
+        MetaNum(10).arrow(k - 1)(A(k, h)).eq(A(k, h + 1)), true);
+    });
+  });
+  // a lower level applied to a value that already has a higher one is absorbed, never smaller
+  checkBool("G10.46 10{22}(10{25}3) eq 10{25}3", MetaNum(10).arrow(22)(A(25, 3)).eq(A(25, 3)), true);
+  checkArr("G10.46 10{21}(1e100) storage", MetaNum(10).arrow(21)(MetaNum("1e100")), [[100, 1], [1, 21]]);
+  checkBool("G10.46 10{21}(1e100) < 10{21}(1e200)", MetaNum(10).arrow(21)(MetaNum("1e100")).lt(MetaNum(10).arrow(21)(MetaNum("1e200"))), true);
+  // levels 21..30 are unchanged by this rewrite
+  checkArr("G10.46 10{21}2.5 storage (unchanged)", A(21, 2.5), [[26.289193004534752, 1, 4, 5, 0, 4, 1, 0, 7, 7, 0, 7, 1, 3, 4, 6, 5, 1, 0, 2], [1, 20]]);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -5355,6 +5470,25 @@ console.log("\n=== G10.48: -Infinity sign, mod sign, isint(1.rec()) ===");
   checkBool("G10.48 mod(-17, -5) == -2", new MetaNum(-17).mod(-5).eq(-2), true);
   checkBool("G10.48 isint(1.rec()) == true", new MetaNum(1).rec().isint(), true);
   checkBool("G10.48 isint(0.5) == false", new MetaNum(0.5).isint(), false);
+// G10.47 follow-up to #43: iteraperiate must not decrease past 2^53
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===");
+(function () {
+  var ys = [1e15, 9e15, 9007199254740991, 1e16, 1e17, "1e100", "ee10", "F100"];
+  [3, 10, 100].forEach(function (x) {
+    for (var i = 1; i < ys.length; i++) {
+      checkBool("G10.47 iteraperiate(" + x + ", " + ys[i] + ") >= iteraperiate(" + x + ", " + ys[i - 1] + ")",
+        MetaNum(x).iteraperiate(ys[i]).gte(MetaNum(x).iteraperiate(ys[i - 1])), true);
+    }
+  });
+  var xs = [10, 1e15, 9e15, 1e16, 1e20, "1e100", "ee10"];
+  for (var j = 1; j < xs.length; j++) {
+    checkBool("G10.47 iteraperiate(" + xs[j] + ", 5) >= iteraperiate(" + xs[j - 1] + ", 5)",
+      MetaNum(xs[j]).iteraperiate(5).gte(MetaNum(xs[j - 1]).iteraperiate(5)), true);
+  }
+  checkArr("G10.47 iteraperiate(10, 20) storage (unchanged)", MetaNum(10).iteraperiate(20), [[10, 20], [1, 0, 1]]);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
