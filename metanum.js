@@ -1031,12 +1031,17 @@
     }
 
     if (xIsSmall && oIsSmall) {
-      // Both small: add as reciprocals, then reciprocalize result
-      var xInv = x.clone(); xInv.sign = 1; // small positive → large positive
+      // Both sub-unit: 1/A + 1/B = (A + B) / (A * B), where A = 1/x, B = 1/other.
+      var xInv = x.clone(); xInv.sign = 1;
       var oInv = other.clone(); oInv.sign = 1;
-      var sumInv = xInv.add(oInv);
-      var result = sumInv.rec();
-      return result;
+      var minInv = xInv.lte(oInv) ? xInv : oInv; // corresponds to the larger sub-unit
+      var maxInv = xInv.lte(oInv) ? oInv : xInv;
+      if (minInv.gt(MetaNum.E_MAX_SAFE_INTEGER) ||
+          maxInv.gt(MetaNum.E_MAX_SAFE_INTEGER) ||
+          maxInv.div(minInv).gt(MetaNum.MAX_SAFE_INTEGER)) {
+        return (xInv.lte(oInv) ? x : other).clone();
+      }
+      return xInv.add(oInv).div(xInv.mul(oInv));
     }
 
     // Normal (non-small) addition

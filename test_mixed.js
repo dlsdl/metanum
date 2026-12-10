@@ -5344,6 +5344,23 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.46: sub-unit + sub-unit addition (1/A + 1/B = (A+B)/(A*B))
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.46: sub-unit + sub-unit addition ===");
+(function () {
+  var t320 = new MetaNum(1e-320);
+  var sum320 = t320.add(t320);
+  checkBool("G10.46 1e-320 + 1e-320 > 1e-320", sum320.gt(t320), true);
+  checkBool("G10.46 (1e-320 + 1e-320) / 1e-320 ≈ 2", Math.abs(sum320.div(t320).toNumber() - 2) < 1e-6, true);
+  var t500 = MetaNum.TEN.pow(-500);
+  var t502 = MetaNum.TEN.pow(-502);
+  var sum500 = t500.add(t502);
+  checkBool("G10.46 1e-500 + 1e-502 ≈ 1.01e-500", Math.abs(sum500.div(t500).toNumber() - 1.01) < 1e-6, true);
+  var t1000 = MetaNum.TEN.pow(-1000);
+  checkBool("G10.46 1e-500 + 1e-1000 saturates to 1e-500", t500.add(t1000).eq(t500) && t1000.add(t500).eq(t500), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");
