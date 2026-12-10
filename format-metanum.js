@@ -1508,11 +1508,13 @@ function formatFull(num, precision, small) {
 }
 
 // format(): Binary-Letter-Canonical — at most TWO letter combinations, and the tail is always a binary form αΓβ (optionally prefixed by repeats of Γ).
-function format(num, precision) {
+// `small` (formatSmall, x.format(precision, true)) shows two more decimals below 1; it was dropped
+// when this wrapper replaced the old format(num, precision, small) in v2.1.2.
+function format(num, precision, small) {
     let p = (precision === undefined) ? 3 : precision
     let v = (num instanceof MetaNum) ? num.clone() : MetaNum(num)
     if (v.isNaN()) return "NaN"
-    let raw = formatFull(v, p)
+    let raw = formatFull(v, p, small)
     return binaryLetterCanonical(v, p, raw)
 }
 

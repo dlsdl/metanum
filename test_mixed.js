@@ -3556,6 +3556,11 @@ console.log("\n=== G8.12 formatting helper examples ===");
   var fmt = require("./format-metanum.js");
   checkBool("formatWhole example", fmt.formatWhole(MetaNum(1234.56)) === "1,234", true);
   checkBool("formatSmall example", fmt.formatSmall(MetaNum(0.0001)) === "1.000E-4", true);
+  // `small` adds two decimals below 1 (dropped by the v2.1.2 format() wrapper)
+  checkBool("formatSmall(0.123456) shows two more decimals", fmt.formatSmall(MetaNum(0.123456)) === "0.12346", true);
+  checkBool("format(x, 3, true) honours small", fmt.format(MetaNum(0.5), 3, true) === "0.50000", true);
+  checkBool("x.format(3, true) honours small", MetaNum(-0.123456).format(3, true) === "-0.12346", true);
+  checkBool("small leaves values >= 1 alone", fmt.formatSmall(MetaNum(12.3456)) === "12.346" && fmt.format(MetaNum(0.123456)) === "0.123", true);
   checkBool("metaPolarize example", JSON.stringify(fmt.metaPolarize([100])) ===
     JSON.stringify({bottom:1,top:2,height:1,repeat:1}), true);
   checkBool("letterName example", fmt.letterName(699) === "Aaa", true);
