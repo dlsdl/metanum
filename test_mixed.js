@@ -5365,6 +5365,16 @@ console.log("\n=== G10.45: rec() and div() on EE / F / G levels ===");
   checkBool("G10.45 div(1234.5, ee500) is sub-unit", new MetaNum(1234.5).div(ee500).lt(1) && new MetaNum(1234.5).div(ee500).gt(0), true);
   checkBool("G10.45 div(1e500, ee500) is sub-unit", new MetaNum("1e500").div(ee500).lt(1) && new MetaNum("1e500").div(ee500).gt(0), true);
   checkBool("G10.45 rec(-ee500) has sign=-2 and < 0", ee500.neg().rec().sign === -2 && ee500.neg().rec().lt(0), true);
+
+  // Sums and differences of two reciprocals keep the larger one (was undefined / TypeError)
+  var rA30 = new MetaNum(10).arrow(30)(5).rec();
+  var rExp = new MetaNum(10).expande(3).rec();
+  checkBool("G10.45 rec(F100) - rec(10{30}5) == rec(F100)", rF.sub(rA30).eq(rF), true);
+  checkBool("G10.45 rec(10{30}5) - rec(F100) == -rec(F100)", rA30.sub(rF).eq(rF.neg()), true);
+  checkBool("G10.45 -rec(F100) + rec(10{30}5) == -rec(F100)", rF.neg().add(rA30).eq(rF.neg()), true);
+  checkBool("G10.45 rec(G10) - rec(10.expande(3)) == rec(G10)", rG.sub(rExp).eq(rG), true);
+  checkBool("G10.45 rec(10.expande(3)) + -rec(G10) == -rec(G10)", rExp.add(rG.neg()).eq(rG.neg()), true);
+  checkBool("G10.45 rec(ee500) - rec(F100) == rec(ee500)", rEE.sub(rF).eq(rEE), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
