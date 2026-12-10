@@ -5344,6 +5344,24 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.47: huge * (1/huge) cancellation before EE_MAX_SAFE_INTEGER saturation
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.47: huge * (1/huge) cancellation ===");
+(function () {
+  var f100 = new MetaNum("F100");
+  var invF100 = f100.clone(); invF100.sign = 2;
+  checkBool("G10.47 F100 * (1/F100) == 1", f100.mul(invF100).eq(1), true);
+  checkBool("G10.47 (1/F100) * F100 == 1", invF100.mul(f100).eq(1), true);
+  var eps100 = new MetaNum("1ε100");
+  var invEps100 = eps100.clone(); invEps100.sign = 2;
+  checkBool("G10.47 1ε100 * (1/1ε100) == 1", eps100.mul(invEps100).eq(1), true);
+  checkBool("G10.47 (1/1ε100) * 1ε100 == 1", invEps100.mul(eps100).eq(1), true);
+  var e500 = new MetaNum("1e500");
+  var invE500 = e500.clone(); invE500.sign = 2;
+  checkBool("G10.47 1e500 * 1e-500 == 1", e500.mul(invE500).eq(1), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");
