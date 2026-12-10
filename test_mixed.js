@@ -5344,6 +5344,18 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.49: K04 — base 1 collapses to 1 for high finite arrow and aperiote
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.49: K04 base-1 arrow and aperiote collapse ===");
+(function () {
+  checkBool("G10.49 MetaNum(1).aperiote(10) == 1", new MetaNum(1).aperiote(10).eq(1), true);
+  checkBool("G10.49 MetaNum(1).aperiote(20) == 1", new MetaNum(1).aperiote(20).eq(1), true);
+  checkBool("G10.49 MetaNum(1).aperiote(100) == 1", new MetaNum(1).aperiote(100).eq(1), true);
+  checkBool("G10.49 MetaNum.arrow(1, 39, 39) == 1", MetaNum.arrow(1, 39, 39).eq(1), true);
+  checkBool("G10.49 MetaNum(1).arrow(50)(20) == 1", new MetaNum(1).arrow(50)(20).eq(1), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");

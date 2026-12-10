@@ -2272,6 +2272,7 @@
       if (other.sign === -1 || other.sign === -2) return MetaNum.NaN.clone();
       if (other.eq(MetaNum.ZERO)) return MetaNum.ONE.clone();
       if (other.eq(MetaNum.ONE)) return t.clone();
+      if (t.eq(MetaNum.ONE)) return MetaNum.ONE.clone();
       if (other.eq(2)) {
         var diagArrowsNum = arrows.toNumber();
         // Only build directly when the whole diagonal fits r0; at/above
