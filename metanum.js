@@ -74,12 +74,103 @@
   }
 
   function deepCloneArray(arr) {
-    var result = [];
-    for (var i = 0; i < arr.length; i++) {
+    var len = arr.length;
+    if (len === 1) {
+      var r0 = arr[0];
+      if (r0.length === 1) return [[r0[0]]];
+      if (r0.length === 2) return [[r0[0], r0[1]]];
+      return [r0.slice(0)];
+    }
+    var result = new Array(len);
+    for (var i = 0; i < len; i++) {
       result[i] = arr[i].slice(0);
     }
     return result;
   }
+
+  function RawMetaNum(array, sign, layer) {
+    this.array = array;
+    this.sign = sign;
+    this.layer = layer;
+  }
+  RawMetaNum.prototype = P;
+
+  function makeRaw(array, sign, layer) {
+    return new RawMetaNum(array, sign, layer);
+  }
+
+  function isZeroFast(x) {
+    return x.layer === 0 && x.array.length === 1 && x.array[0].length === 1 && x.array[0][0] === 0;
+  }
+
+  function isOneFast(x) {
+    return (x.sign === 1 || x.sign === 2) && x.layer === 0 && x.array.length === 1 && x.array[0].length === 1 && x.array[0][0] === 1;
+  }
+
+  function isTenFast(x) {
+    return x.sign === 1 && x.layer === 0 && x.array.length === 1 && x.array[0].length === 1 && x.array[0][0] === 10;
+  }
+
+  function isNaNFast(x) {
+    return x.array[0] !== undefined && isNaN(x.array[0][0]);
+  }
+
+  function isInfFast(x) {
+    return x.array[0] !== undefined && x.array[0][0] === Infinity;
+  }
+
+  function isBeyondEMaxSafe(x) {
+    if (x.sign !== 1) return false;
+    if (x.layer > 0 || x.array.length > 1) return true;
+    var r0 = x.array[0];
+    if (r0.length >= 3) return true;
+    if (r0.length === 2) {
+      if (r0[1] >= 2) return true;
+      if (r0[1] === 1 && r0[0] > MAX_SAFE_INTEGER) return true;
+    }
+    return false;
+  }
+
+  function isBeyondEEMaxSafe(x) {
+    if (x.sign !== 1) return false;
+    if (x.layer > 0 || x.array.length > 1) return true;
+    var r0 = x.array[0];
+    if (r0.length >= 3) return true;
+    if (r0.length === 2) {
+      if (r0[1] >= 3) return true;
+      if (r0[1] === 2 && r0[0] > MAX_SAFE_INTEGER) return true;
+    }
+    return false;
+  }
+
+  function makeFromPositiveExp(expVal, negSign) {
+    var sgn = negSign ? -1 : 1;
+    if (expVal > MAX_SAFE_INTEGER) {
+      return makeRaw([[Math.log10(expVal), 2]], sgn, 0);
+    }
+    if (expVal >= MAX_E) {
+      return makeRaw([[expVal, 1]], sgn, 0);
+    }
+    if (expVal >= 0) {
+      return makeRaw([[Math.pow(10, expVal)]], sgn, 0);
+    }
+    // expVal < 0: sub-unit value 10^expVal = 1 / 10^(-expVal)
+    var posExp = -expVal;
+    var subSgn = negSign ? -2 : 2;
+    if (!_skipCanon) {
+      if (posExp <= 308) {
+        var inv = Math.pow(10, posExp);
+        if (isFinite(inv)) return makeRaw([[inv]], subSgn, 0);
+      }
+      return makeRaw([[posExp, 1]], subSgn, 0);
+    }
+    if (posExp <= 308) {
+      return makeRaw([[Math.pow(10, expVal)]], sgn, 0);
+    }
+    return makeRaw([[posExp, 1]], subSgn, 0);
+  }
+
+  var DIV_EPS_VAL = null;
 
   var debugMessageSent = false;
 
@@ -767,17 +858,31 @@
   };
 
   P.isPositive = P.ispos = function () {
-    return this.gt(MetaNum.ZERO);
+    if (!this.array[0]) return false;
+    var v0 = this.array[0][0];
+    if (isNaN(v0)) return false;
+    if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 1) {
+      if (v0 === 0) return false;
+      if (v0 < 0) return this.gt(MetaNum.ZERO);
+    }
+    return this.sign === 1 || this.sign === 2;
   };
   Q.isPositive = Q.ispos = function (x) {
-    return new MetaNum(x).ispos();
+    return (x instanceof MetaNum ? x : new MetaNum(x)).ispos();
   };
 
   P.isNegative = P.isneg = function () {
-    return this.lt(MetaNum.ZERO);
+    if (!this.array[0]) return false;
+    var v0 = this.array[0][0];
+    if (isNaN(v0)) return false;
+    if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 1) {
+      if (v0 === 0) return false;
+      if (v0 < 0) return this.lt(MetaNum.ZERO);
+    }
+    return this.sign === -1 || this.sign === -2;
   };
   Q.isNegative = Q.isneg = function (x) {
-    return new MetaNum(x).isneg();
+    return (x instanceof MetaNum ? x : new MetaNum(x)).isneg();
   };
 
   P.isNaN = function () {
@@ -992,56 +1097,101 @@
   }
 
   P.plus = P.add = function (other) {
+    if (!(other instanceof MetaNum)) other = new MetaNum(other);
+
+    // Fast path: both positive, layer 0, single row, finite r0[0]
+    if (this.sign === 1 && other.sign === 1 &&
+        this.layer === 0 && other.layer === 0 &&
+        this.array.length === 1 && other.array.length === 1) {
+      var rA = this.array[0];
+      var rB = other.array[0];
+      var vA = rA[0];
+      var vB = rB[0];
+      if (isFinite(vA) && isFinite(vB)) {
+        var lenA = rA.length;
+        var lenB = rB.length;
+        if (lenA === 1 && lenB === 1) {
+          if (vA === 0) return other.clone();
+          if (vB === 0) return this.clone();
+          if (vA >= 0 && vB >= 0 && vA <= MAX_SAFE_INTEGER && vB <= MAX_SAFE_INTEGER) {
+            var directSum = vA + vB;
+            if (directSum <= MAX_SAFE_INTEGER) {
+              if (directSum >= 1 || _skipCanon) return makeRaw([[directSum]], 1, 0);
+              return new MetaNum(directSum);
+            }
+            if (isFinite(directSum)) return makeRaw([[Math.log10(directSum), 1]], 1, 0);
+          }
+        } else if ((lenA === 1 || (lenA === 2 && rA[1] === 1)) &&
+                   (lenB === 1 || (lenB === 2 && rB[1] === 1))) {
+          if (lenA === 1 && vA === 0) return other.clone();
+          if (lenB === 1 && vB === 0) return this.clone();
+          if (vA >= 0 && vB >= 0) {
+            var eA = lenA === 2 ? vA : Math.log10(vA);
+            var eB = lenB === 2 ? vB : Math.log10(vB);
+            var aBigger = eA >= eB;
+            var hi = aBigger ? eA : eB;
+            var lo = aBigger ? eB : eA;
+            var diff = hi - lo;
+            if (hi > MAX_SAFE_INTEGER || diff > MAX_E) {
+              return (aBigger ? this : other).clone();
+            }
+            var resExp = hi + Math.log10(1 + Math.pow(10, -diff));
+            return makeFromPositiveExp(resExp, false);
+          }
+        }
+      }
+    }
+
+    if (this.sign === -1 || this.sign === -2) return this.neg().add(other.neg()).neg();
+    if (other.sign === -1 || other.sign === -2) return this.sub(other.neg());
+    if (isNaNFast(this) || isNaNFast(other)) return MetaNum.NaN.clone();
+    if (isZeroFast(this)) return other.clone();
+    if (isZeroFast(other)) return this.clone();
+    var tInf = isInfFast(this);
+    var oInf = isInfFast(other);
+    if (tInf && oInf && this.sign !== other.sign) return MetaNum.NaN.clone();
+    if (tInf) return this.clone();
+    if (oInf) return other.clone();
+
+    // O(1) saturation for EE+ / F+ / ordinal rows / layer > 0
+    if (isBeyondEMaxSafe(this) || isBeyondEMaxSafe(other)) {
+      if (this.layer > 0 || other.layer > 0) {
+        var domAdd = layerDominant(this, other);
+        if (domAdd !== null) return domAdd.clone().normalize();
+      }
+      return this.cmp(other) >= 0 ? this.clone() : other.clone();
+    }
+
     var x = this.clone();
-    other = new MetaNum(other);
-
-    if (x.sign === -1) return x.neg().add(other.neg()).neg();
-    if (x.sign === -2) return x.neg().add(other.neg()).neg();
-    if (other.sign === -1) return x.sub(other.neg());
-    if (other.sign === -2) return x.sub(other.neg());
-    if (x.eq(MetaNum.ZERO)) return other;
-    if (other.eq(MetaNum.ZERO)) return x;
-    if (x.isNaN() || other.isNaN()) return MetaNum.NaN.clone();
-    if (x.isInfinite() && other.isInfinite() && x.eq(other.neg())) return MetaNum.NaN.clone();
-    if (x.isInfinite()) return x;
-    if (other.isInfinite()) return other;
-
-    // Layer swallowing: an ω-tower plus a layer-0 value is the tower; two
-    // towers keep the larger one (ordinal addition, same layer).
-    var domAdd = layerDominant(x, other);
-    if (domAdd !== null) return domAdd.clone().normalize();
 
     // For simple numbers, use direct numeric addition
     if (isSimple(x) && isSimple(other)) {
-      var directSum = x.toNumber() + other.toNumber();
-      if (isFinite(directSum)) return new MetaNum(directSum);
+      var directSum2 = x.toNumber() + other.toNumber();
+      if (isFinite(directSum2)) return new MetaNum(directSum2);
     }
 
     var xIsSmall = isSmall(x);
     var oIsSmall = isSmall(other);
 
-    var p = x.min(other);
-    var q = x.max(other);
-    var t;
-
     // If one is normal huge and other is small: huge dominates
     if (xIsSmall !== oIsSmall) {
-      // One is small, one is normal → the normal (non-small) dominates
-      return oIsSmall ? x.clone() : other.clone();
+      return oIsSmall ? x : other.clone();
     }
 
     if (xIsSmall && oIsSmall) {
-      // Both small: add as reciprocals, then reciprocalize result
-      var xInv = x.clone(); xInv.sign = 1; // small positive → large positive
+      var xInv = x; xInv.sign = 1;
       var oInv = other.clone(); oInv.sign = 1;
-      var sumInv = xInv.add(oInv);
-      var result = sumInv.rec();
-      return result;
+      return xInv.add(oInv).rec();
     }
+
+    var cmpVal = x.cmp(other);
+    var p = cmpVal <= 0 ? x : other;
+    var q = cmpVal >= 0 ? x : other;
+    var t;
 
     // Normal (non-small) addition
     if (q.gt(MetaNum.E_MAX_SAFE_INTEGER) || q.div(p).gt(MetaNum.MAX_SAFE_INTEGER)) {
-      t = q;
+      t = q === x ? x : other.clone();
     } else if (!q.array[0][1]) {
       t = new MetaNum(x.toNumber() + other.toNumber());
     } else if (q.array[0][1] === 1) {
@@ -1052,32 +1202,84 @@
     return t;
   };
   Q.plus = Q.add = function (x, y) {
-    return new MetaNum(x).add(y);
+    return (x instanceof MetaNum ? x : new MetaNum(x)).add(y);
   };
 
   P.minus = P.sub = function (other) {
+    if (!(other instanceof MetaNum)) other = new MetaNum(other);
+
+    // Fast path: both positive, layer 0, single row, finite r0[0]
+    if (this.sign === 1 && other.sign === 1 &&
+        this.layer === 0 && other.layer === 0 &&
+        this.array.length === 1 && other.array.length === 1) {
+      var rA = this.array[0];
+      var rB = other.array[0];
+      var vA = rA[0];
+      var vB = rB[0];
+      if (isFinite(vA) && isFinite(vB)) {
+        var lenA = rA.length;
+        var lenB = rB.length;
+        if (lenA === 1 && lenB === 1) {
+          if (vB === 0) return this.clone();
+          if (vA === vB) return makeRaw([[0]], 1, 0);
+          if (vA >= 0 && vB >= 0 && vA <= MAX_SAFE_INTEGER && vB <= MAX_SAFE_INTEGER) {
+            var directDiff = vA - vB;
+            var absDiff = directDiff < 0 ? -directDiff : directDiff;
+            if (absDiff <= MAX_SAFE_INTEGER) {
+              if (absDiff >= 1 || _skipCanon) return makeRaw([[absDiff]], directDiff < 0 ? -1 : 1, 0);
+              return new MetaNum(directDiff);
+            }
+          }
+        } else if ((lenA === 1 || (lenA === 2 && rA[1] === 1)) &&
+                   (lenB === 1 || (lenB === 2 && rB[1] === 1))) {
+          if (lenB === 1 && vB === 0) return this.clone();
+          if (lenA === 1 && vA === 0) return other.neg();
+          if (vA >= 0 && vB >= 0) {
+            var eA = lenA === 2 ? vA : Math.log10(vA);
+            var eB = lenB === 2 ? vB : Math.log10(vB);
+            if (eA === eB) return makeRaw([[0]], 1, 0);
+            var neg = eB > eA;
+            var hi = neg ? eB : eA;
+            var lo = neg ? eA : eB;
+            var diff = hi - lo;
+            if (hi > MAX_SAFE_INTEGER || diff > MAX_E) {
+              var dom = (neg ? other : this).clone();
+              if (neg) dom.sign = -1;
+              return dom;
+            }
+            var resExp = hi + Math.log10(-Math.expm1(-diff * Math.LN10));
+            return makeFromPositiveExp(resExp, neg);
+          }
+        }
+      }
+    }
+
+    if (this.sign === -1 || this.sign === -2) return this.neg().sub(other.neg()).neg();
+    if (other.sign === -1 || other.sign === -2) return this.add(other.neg());
+    if (isNaNFast(this) || isNaNFast(other)) return MetaNum.NaN.clone();
+    var tInf = isInfFast(this);
+    var oInf = isInfFast(other);
+    if (tInf && oInf) return MetaNum.NaN.clone();
+    if (tInf) return this.clone();
+    if (oInf) return other.neg();
+    if (isZeroFast(other)) return this.clone();
+
+    var cmpVal = this.cmp(other);
+    if (cmpVal === 0) return makeRaw([[0]], 1, 0);
+
+    // O(1) saturation for EE+ / F+ / ordinal rows / layer > 0
+    if (isBeyondEMaxSafe(this) || isBeyondEMaxSafe(other)) {
+      if (cmpVal > 0) return this.clone();
+      return other.neg();
+    }
+
     var x = this.clone();
-    other = new MetaNum(other);
-
-    if (x.sign === -1 || x.sign === -2) return x.neg().sub(other.neg()).neg();
-    if (other.sign === -1 || other.sign === -2) return x.add(other.neg());
-    if (x.isNaN() || other.isNaN()) return MetaNum.NaN.clone();
-    if (x.isInfinite() && other.isInfinite()) return MetaNum.NaN.clone();
-    if (x.isInfinite()) return x;
-    if (other.isInfinite()) return other.neg();
-    if (x.eq(other)) return MetaNum.ZERO.clone();
-    if (other.eq(MetaNum.ZERO)) return x;
-
-    var p = x.min(other);
-    var q = x.max(other);
-    var n = other.gt(x);
+    var n = cmpVal < 0;
+    var p = n ? x : other;
+    var q = n ? other : x;
     var t;
 
-    // For very large q, subtraction of small values is negligible
-    if (q.gt(MetaNum.E_MAX_SAFE_INTEGER)) {
-      t = q.clone();
-      t = n ? t.neg() : t;
-    } else if (q.div(p).gt(MetaNum.MAX_SAFE_INTEGER)) {
+    if (q.gt(MetaNum.E_MAX_SAFE_INTEGER) || q.div(p).gt(MetaNum.MAX_SAFE_INTEGER)) {
       t = q.clone();
       t = n ? t.neg() : t;
     } else if (!q.array[0][1]) {
@@ -1091,40 +1293,76 @@
     return t;
   };
   Q.minus = Q.sub = function (x, y) {
-    return new MetaNum(x).sub(y);
+    return (x instanceof MetaNum ? x : new MetaNum(x)).sub(y);
   };
 
   P.times = P.mul = function (other) {
-    var x = this.clone();
-    other = new MetaNum(other);
+    if (!(other instanceof MetaNum)) other = new MetaNum(other);
 
-    var xNS = toNormalizedSign(x.sign);
+    // Fast path: both positive, layer 0, single row, finite r0[0]
+    if (this.sign === 1 && other.sign === 1 &&
+        this.layer === 0 && other.layer === 0 &&
+        this.array.length === 1 && other.array.length === 1) {
+      var rA = this.array[0];
+      var rB = other.array[0];
+      var vA = rA[0];
+      var vB = rB[0];
+      if (isFinite(vA) && isFinite(vB)) {
+        var lenA = rA.length;
+        var lenB = rB.length;
+        if (lenA === 1 && lenB === 1) {
+          if (vA === 0 || vB === 0) return makeRaw([[0]], 1, 0);
+          if (vA === 1) return other.clone();
+          if (vB === 1) return this.clone();
+          if (vA > 0 && vB > 0 && vA <= MAX_SAFE_INTEGER && vB <= MAX_SAFE_INTEGER) {
+            var prod = vA * vB;
+            if (prod <= MAX_SAFE_INTEGER) {
+              if (prod >= 1 || _skipCanon) return makeRaw([[prod]], 1, 0);
+              return new MetaNum(prod);
+            }
+            if (isFinite(prod)) return makeRaw([[Math.log10(prod), 1]], 1, 0);
+          }
+        } else if ((lenA === 1 || (lenA === 2 && rA[1] === 1)) &&
+                   (lenB === 1 || (lenB === 2 && rB[1] === 1))) {
+          if ((lenA === 1 && vA === 0) || (lenB === 1 && vB === 0)) return makeRaw([[0]], 1, 0);
+          if (lenA === 1 && vA === 1) return other.clone();
+          if (lenB === 1 && vB === 1) return this.clone();
+          if (vA > 0 && vB > 0) {
+            var eA = lenA === 2 ? vA : Math.log10(vA);
+            var eB = lenB === 2 ? vB : Math.log10(vB);
+            return makeFromPositiveExp(eA + eB, false);
+          }
+        }
+      }
+    }
+
+    var xNS = toNormalizedSign(this.sign);
     var oNS = toNormalizedSign(other.sign);
-    var resultNormSign = xNS * oNS;
+    if (xNS * oNS === -1) return this.abs().mul(other.abs()).neg();
+    if (this.sign === -2 || this.sign === -1) return this.abs().mul(other.abs());
+    if (isNaNFast(this) || isNaNFast(other)) return MetaNum.NaN.clone();
+    var xZero = isZeroFast(this);
+    var oZero = isZeroFast(other);
+    var xInf = isInfFast(this);
+    var oInf = isInfFast(other);
+    if ((xZero && oInf) || (xInf && oZero)) return MetaNum.NaN.clone();
+    if (xZero || oZero) return makeRaw([[0]], 1, 0);
+    if (isOneFast(other)) return this.clone();
+    if (isOneFast(this)) return other.clone();
+    if (xInf) return this.clone();
+    if (oInf) return other.clone();
 
-    if (resultNormSign === -1) return x.abs().mul(other.abs()).neg();
-    if (x.sign === -2 || x.sign === -1) return x.abs().mul(other.abs());
-    if (x.isNaN() || other.isNaN()) return MetaNum.NaN.clone();
-    if (x.eq(MetaNum.ZERO) && other.isInfinite()) return MetaNum.NaN.clone();
-    if (x.isInfinite() && other.eq(MetaNum.ZERO)) return MetaNum.NaN.clone();
-    if (other.eq(MetaNum.ZERO)) return MetaNum.ZERO.clone();
-    if (other.eq(MetaNum.ONE)) return x.clone();
-    if (x.eq(MetaNum.ZERO)) return MetaNum.ZERO.clone();
-    if (x.eq(MetaNum.ONE)) return other.clone();
-    if (x.isInfinite()) return x;
-    if (other.isInfinite()) return other;
+    // O(1) saturation above EE_MAX_SAFE_INTEGER (includes layer > 0, ordinal rows, F+)
+    if (isBeyondEEMaxSafe(this) || isBeyondEEMaxSafe(other)) {
+      if (this.layer > 0 || other.layer > 0) {
+        var domMul = layerDominant(this, other);
+        if (domMul !== null) return domMul.clone().normalize();
+      }
+      return this.cmp(other) >= 0 ? this.clone() : other.clone();
+    }
 
-    if (x.max(other).gt(MetaNum.EE_MAX_SAFE_INTEGER)) return x.max(other);
-
-    // Layer swallowing: multiplying a tower (layer≥1) by any layer-0 value
-    // leaves the tower unchanged; two towers keep the larger one.
-    var domMul = layerDominant(x, other);
-    if (domMul !== null) return domMul.clone().normalize();
-
-    if (isSimple(x) && isSimple(other)) {
-      // magnitudeOf: sub-unit operands (sign 2/-2) store the reciprocal, so
-      // read the real values — otherwise 0.5·0.5 multiplied 2·2 = 4.
-      var nx = magnitudeOf(x);
+    if (isSimple(this) && isSimple(other)) {
+      var nx = magnitudeOf(this);
       var ny = magnitudeOf(other);
       var n = nx * ny;
       if (isFinite(n) && n !== 0 && Math.abs(n) <= MAX_SAFE_INTEGER) {
@@ -1134,54 +1372,93 @@
     }
 
     // General case: result = 10^(log10(x) + log10(y))
-    var logSum = x.log10().add(other.log10());
-    // If logSum is negative (result < 1), compute as reciprocal of positive power
+    var logSum = this.log10().add(other.log10());
     if (logSum.sign === -1) {
-      var posLog = logSum.abs();
-      var posResult = MetaNum.pow(MetaNum.TEN, posLog);
-      return posResult.rec();
+      return MetaNum.pow(MetaNum.TEN, logSum.abs()).rec();
     }
     return MetaNum.pow(MetaNum.TEN, logSum);
   };
   Q.times = Q.mul = function (x, y) {
-    return new MetaNum(x).mul(y);
+    return (x instanceof MetaNum ? x : new MetaNum(x)).mul(y);
   };
 
   P.divide = P.div = function (other) {
-    var x = this.clone();
-    other = new MetaNum(other);
+    if (!(other instanceof MetaNum)) other = new MetaNum(other);
 
-    var xNS = toNormalizedSign(x.sign);
-    var oNS = toNormalizedSign(other.sign);
-    var resultNormSign = xNS * oNS;
-
-    if (resultNormSign === -1) return x.abs().div(other.abs()).neg();
-    if (x.sign === -2 || x.sign === -1) return x.abs().div(other.abs());
-    if (x.isNaN() || other.isNaN()) return MetaNum.NaN.clone();
-    if (x.isInfinite() && other.isInfinite()) return MetaNum.NaN.clone();
-    if (x.eq(MetaNum.ZERO) && other.eq(MetaNum.ZERO)) return MetaNum.NaN.clone();
-    if (other.eq(MetaNum.ZERO)) return MetaNum.POSITIVE_INFINITY.clone();
-    if (other.eq(MetaNum.ONE)) return x.clone();
-    if (x.eq(other)) return MetaNum.ONE.clone();
-    if (x.isInfinite()) return x;
-    if (other.isInfinite()) return MetaNum.ZERO.clone();
-
-    if (x.max(other).gt(MetaNum.EE_MAX_SAFE_INTEGER)) {
-      // Only shortcut if the result would be dominated by one operand
-      if (x.gt(other)) return x.clone();
-      // Otherwise compute properly (result is a small value)
-      var logDiff = x.log10().sub(other.log10());
-      if (logDiff.sign === -1) {
-        return MetaNum.pow(MetaNum.TEN, logDiff.abs()).rec();
+    // Fast path: both positive, layer 0, single row, finite r0[0]
+    if (this.sign === 1 && other.sign === 1 &&
+        this.layer === 0 && other.layer === 0 &&
+        this.array.length === 1 && other.array.length === 1) {
+      var rA = this.array[0];
+      var rB = other.array[0];
+      var vA = rA[0];
+      var vB = rB[0];
+      if (isFinite(vA) && isFinite(vB)) {
+        var lenA = rA.length;
+        var lenB = rB.length;
+        if (lenA === 1 && lenB === 1) {
+          if (vB === 0) return vA === 0 ? MetaNum.NaN.clone() : MetaNum.POSITIVE_INFINITY.clone();
+          if (vA === 0) return makeRaw([[0]], 1, 0);
+          if (vB === 1) return this.clone();
+          if (vA === vB) return makeRaw([[1]], 1, 0);
+          if (vA > 0 && vB > 0 && vA <= MAX_SAFE_INTEGER && vB <= MAX_SAFE_INTEGER) {
+            var quot = vA / vB;
+            if (isFinite(quot) && quot !== 0 && quot <= MAX_SAFE_INTEGER) {
+              if (quot >= 1 || _skipCanon) return makeRaw([[quot]], 1, 0);
+              return makeRaw([[1 / quot]], 2, 0);
+            }
+          }
+        } else if ((lenA === 1 || (lenA === 2 && rA[1] === 1)) &&
+                   (lenB === 1 || (lenB === 2 && rB[1] === 1))) {
+          if (lenB === 1 && vB === 0) return MetaNum.POSITIVE_INFINITY.clone();
+          if (lenA === 1 && vA === 0) return makeRaw([[0]], 1, 0);
+          if (lenB === 1 && vB === 1) return this.clone();
+          if (vA > 0 && vB > 0) {
+            var eA = lenA === 2 ? vA : Math.log10(vA);
+            var eB = lenB === 2 ? vB : Math.log10(vB);
+            var diffE = eA - eB;
+            if (diffE === 0) return makeRaw([[1]], 1, 0);
+            if (diffE > 0 && diffE < MAX_E) {
+              var qv = Math.pow(10, diffE);
+              var qf = Math.floor(qv);
+              if (qv - qf < 1e-9) qv = qf;
+              return makeRaw([[qv]], 1, 0);
+            }
+            return makeFromPositiveExp(diffE, false);
+          }
+        }
       }
-      return MetaNum.pow(MetaNum.TEN, logDiff);
     }
 
-    if (x.eq(MetaNum.ZERO)) return MetaNum.ZERO.clone();
-    if (isSimple(x) && isSimple(other)) {
-      // magnitudeOf: sub-unit operands store the reciprocal — 0.5 / 0.25 must
-      // read 0.5 and 0.25, not 2 and 4.
-      var nx = magnitudeOf(x);
+    var xNS = toNormalizedSign(this.sign);
+    var oNS = toNormalizedSign(other.sign);
+    if (xNS * oNS === -1) return this.abs().div(other.abs()).neg();
+    if (this.sign === -2 || this.sign === -1) return this.abs().div(other.abs());
+    if (isNaNFast(this) || isNaNFast(other)) return MetaNum.NaN.clone();
+    var xInf = isInfFast(this);
+    var oInf = isInfFast(other);
+    if (xInf && oInf) return MetaNum.NaN.clone();
+    var xZero = isZeroFast(this);
+    var oZero = isZeroFast(other);
+    if (xZero && oZero) return MetaNum.NaN.clone();
+    if (oZero) return MetaNum.POSITIVE_INFINITY.clone();
+    if (isOneFast(other)) return this.clone();
+    if (this.eq(other)) return makeRaw([[1]], 1, 0);
+    if (xInf) return this.clone();
+    if (oInf) return makeRaw([[0]], 1, 0);
+
+    if (isBeyondEEMaxSafe(this) || isBeyondEEMaxSafe(other)) {
+      if (this.gt(other)) return this.clone();
+      var logDiffHi = this.log10().sub(other.log10());
+      if (logDiffHi.sign === -1) {
+        return MetaNum.pow(MetaNum.TEN, logDiffHi.abs()).rec();
+      }
+      return MetaNum.pow(MetaNum.TEN, logDiffHi);
+    }
+
+    if (xZero) return makeRaw([[0]], 1, 0);
+    if (isSimple(this) && isSimple(other)) {
+      var nx = magnitudeOf(this);
       var ny = magnitudeOf(other);
       var n = nx / ny;
       if (isFinite(n) && n !== 0 && Math.abs(n) <= MAX_SAFE_INTEGER) {
@@ -1191,20 +1468,18 @@
     }
 
     // General case: result = 10^(log10(x) - log10(y))
-    var logDiff = x.log10().sub(other.log10());
-    // If logDiff is negative (result < 1), compute as reciprocal of positive power
+    var logDiff = this.log10().sub(other.log10());
     if (logDiff.sign === -1) {
-      var posLog = logDiff.abs();
-      var posResult = MetaNum.pow(MetaNum.TEN, posLog);
-      return posResult.rec();
+      return MetaNum.pow(MetaNum.TEN, logDiff.abs()).rec();
     }
     var result = MetaNum.pow(MetaNum.TEN, logDiff);
     var fp = result.floor();
-    if (result.sub(fp).abs().lt(new MetaNum(1e-9))) return fp;
+    if (DIV_EPS_VAL === null) DIV_EPS_VAL = new MetaNum(1e-9);
+    if (result.sub(fp).abs().lt(DIV_EPS_VAL)) return fp;
     return result;
   };
   Q.divide = Q.div = function (x, y) {
-    return new MetaNum(x).div(y);
+    return (x instanceof MetaNum ? x : new MetaNum(x)).div(y);
   };
 
   P.reciprocate = P.rec = function () {
@@ -1235,61 +1510,74 @@
   };
 
   P.toPower = P.pow = function (other) {
-    var x = this.clone();
-    other = new MetaNum(other);
-    if (x.isNaN() || other.isNaN()) return MetaNum.NaN.clone();
-    if (x.sign === -1 || x.sign === -2) {
+    if (!(other instanceof MetaNum)) other = new MetaNum(other);
+    if (isNaNFast(this) || isNaNFast(other)) return MetaNum.NaN.clone();
+    if (this.sign === -1 || this.sign === -2) {
       var absPow = this.abs().pow(other);
       if (other.isint()) {
         return other.mod(2).eq(0) ? absPow : absPow.neg();
       }
       return MetaNum.NaN.clone();
     }
-    if (other.eq(MetaNum.ZERO)) return MetaNum.ONE.clone();
-    if (x.eq(MetaNum.ZERO)) return MetaNum.ZERO.clone();
-    if (x.eq(MetaNum.ONE)) return MetaNum.ONE.clone();
-    if (other.eq(MetaNum.ONE)) return x.clone();
-    if (x.isInfinite() || other.isInfinite()) return x;
-    if (isSimple(x) && isSimple(other)) {
-      var powVal = Math.pow(x.toNumber(), other.toNumber());
-      if (Number.isFinite(powVal) && Math.abs(powVal) <= MAX_SAFE_INTEGER && powVal !== 0) return new MetaNum(powVal);
-    }
-    // 10^e fast path. Only for POSITIVE exponents: `other` stores its
-    // magnitude in r0 with the sign held separately, so a negative exponent
-    // (-324 → array [[324]], sign -1) must NOT be turned into 10^(+324) here.
-    // Negative exponents fall through to the log/normalise path below, which
-    // yields the sub-unit encoding (sign 2 / -2).
-    if (x.eq(MetaNum.TEN) && !isSmall(other) && other.sign === 1) {
-      if (other.layer > 0 || other.array.length > 1) return other;
-      // Tower-height encoded exponent: 10^(10↑↑H) = 10↑↑(H+1). When H
-      // exceeds double precision H+1 === H, so the result equals `other`.
-      // Without this branch newRow0[1]++ would bump the INNER exponent of
-      // the encoded height, exploding 10↑↑(10^54) into 10↑↑(10^10^54).
+    if (isZeroFast(other)) return makeRaw([[1]], 1, 0);
+    if (isZeroFast(this)) return makeRaw([[0]], 1, 0);
+    if (isOneFast(this)) return makeRaw([[1]], 1, 0);
+    if (isOneFast(other)) return this.clone();
+    if (isInfFast(this) || isInfFast(other)) return this.clone();
+
+    // Fast path: 10^other for positive non-small other
+    if (isTenFast(this) && other.sign === 1) {
+      if (other.layer > 0 || other.array.length > 1) return other.clone();
       if (isTowerHeightEncoded(other)) return other.clone();
-      var newRow0 = other.array[0].slice(0);
+      var oR0 = other.array[0];
+      if (oR0.length === 1 && isFinite(oR0[0]) && oR0[0] >= MAX_E && oR0[0] <= MAX_SAFE_INTEGER) {
+        return makeRaw([[oR0[0], 1]], 1, 0);
+      }
+      if (oR0.length === 2 && isFinite(oR0[0]) && oR0[0] >= MAX_E && oR0[0] <= MAX_SAFE_INTEGER) {
+        return makeRaw([[oR0[0], oR0[1] + 1]], 1, 0);
+      }
+      var newRow0 = oR0.slice(0);
       newRow0[1] = (newRow0[1] || 0) + 1;
       return new MetaNum(newRow0);
     }
+
+    // Fast path: E-form base (10^e)^y with plain positive y
+    if (this.sign === 1 && other.sign === 1 &&
+        this.layer === 0 && other.layer === 0 &&
+        this.array.length === 1 && other.array.length === 1 &&
+        this.array[0].length === 2 && this.array[0][1] === 1 &&
+        other.array[0].length === 1) {
+      var eBase = this.array[0][0];
+      var yVal = other.array[0][0];
+      if (isFinite(eBase) && isFinite(yVal) && eBase > 0 && yVal > 0) {
+        var prodE = eBase * yVal;
+        if (isFinite(prodE)) return makeFromPositiveExp(prodE, false);
+      }
+    }
+
+    if (isSimple(this) && isSimple(other)) {
+      var powVal = Math.pow(this.toNumber(), other.toNumber());
+      if (Number.isFinite(powVal) && Math.abs(powVal) <= MAX_SAFE_INTEGER && powVal !== 0) return new MetaNum(powVal);
+    }
     // For small exponents: 10^small approaches 1 from above
-    if (isSimple(x) && isSimple(other) && isSmall(other)) {
-      var smallPow = Math.pow(x.toNumber(), other.toNumber());
+    if (isSimple(this) && isSimple(other) && isSmall(other)) {
+      var smallPow = Math.pow(this.toNumber(), other.toNumber());
       if (Number.isFinite(smallPow)) return new MetaNum(smallPow);
     }
     // For very small exponents on 10, return approximately 1
-    if (x.eq(MetaNum.TEN) && isSmall(other)) {
-      // 10^(very small) ≈ 1 + small*ln(10), which rounds to 1 for our purposes
-      return MetaNum.ONE.clone();
+    if (isTenFast(this) && isSmall(other)) {
+      return makeRaw([[1]], 1, 0);
     }
-    var logResult = x.log10().mul(other);
+    var logResult = this.log10().mul(other);
     if (logResult.sign === -1 || logResult.sign === -2) {
-      var posResult = MetaNum.pow(10, logResult.neg());
+      var posResult = MetaNum.pow(MetaNum.TEN, logResult.neg());
       posResult.sign = posResult.sign === 1 ? 2 : posResult.sign === 2 ? 1 : posResult.sign === -1 ? -2 : -1;
       return posResult.normalize();
     }
-    return MetaNum.pow(10, logResult);
+    return MetaNum.pow(MetaNum.TEN, logResult);
   };
   Q.toPower = Q.pow = function (x, y) {
-    return new MetaNum(x).pow(y);
+    return (x instanceof MetaNum ? x : new MetaNum(x)).pow(y);
   };
 
   P.exponential = P.exp = function () {
@@ -1421,6 +1709,10 @@
       // exponent of the encoded height, collapsing 10↑↑(10^54) to 10↑↑53.
       if (isTowerHeightEncoded(this)) return this.clone();
       if (r0[1] > 0) {
+        if (r0.length === 2 && isFinite(r0[0]) && r0[0] >= 1 && r0[0] <= MAX_SAFE_INTEGER) {
+          if (r0[1] === 1) return makeRaw([[r0[0]]], 1, 0);
+          if (r0[0] >= MAX_E) return makeRaw([[r0[0], r0[1] - 1]], 1, 0);
+        }
         var newR0 = r0.slice(0);
         newR0[1]--;
         return new MetaNum(newR0);
@@ -8261,10 +8553,9 @@
   // other methods
 
   P.clone = function () {
-    var x = new MetaNum();
-    x.array = deepCloneArray(this.array);
-    x.sign = this.sign;
-    x.layer = this.layer;
+    var x = makeRaw(deepCloneArray(this.array), this.sign, this.layer);
+    if (this._oaIsDiag !== undefined) x._oaIsDiag = this._oaIsDiag;
+    if (this._oaRowData !== undefined) x._oaRowData = this._oaRowData.map(function (d) { return { isDiag: d.isDiag }; });
     return x;
   };
 
@@ -8281,12 +8572,66 @@
     function MetaNum(input, input2, input3) {
       var x = this;
       if (!(x instanceof MetaNum)) return new MetaNum(input, input2, input3);
-      x.constructor = MetaNum;
 
       if (input === undefined || input === null) {
         x.array = [[0]];
         x.sign = 1;
         x.layer = 0;
+        return x;
+      }
+
+      if (typeof input === "number" && input2 === undefined) {
+        if (input === 0) {
+          x.array = [[0]];
+          x.sign = 1;
+          x.layer = 0;
+          return x;
+        }
+        if (isFinite(input)) {
+          var av = input < 0 ? -input : input;
+          var sgn = input < 0 ? -1 : 1;
+          if (av >= 1) {
+            if (av <= MAX_SAFE_INTEGER) {
+              x.array = [[av]];
+            } else {
+              x.array = [[Math.log10(av), 1]];
+            }
+            x.sign = sgn;
+            x.layer = 0;
+            return x;
+          }
+          // 0 < av < 1
+          if (av < 1e-308) {
+            var logRecip = -Math.log10(av);
+            if (isFinite(logRecip) && logRecip > 0) {
+              x.array = [[logRecip, 1]];
+              x.sign = sgn === -1 ? -2 : 2;
+              x.layer = 0;
+              return x;
+            }
+          }
+          if (!_skipCanon) {
+            x.array = [[1 / av]];
+            x.sign = sgn === -1 ? -2 : 2;
+          } else {
+            x.array = [[av]];
+            x.sign = sgn;
+          }
+          x.layer = 0;
+          return x;
+        }
+        x.array = [[isNaN(input) ? NaN : Infinity]];
+        x.sign = 1;
+        x.layer = 0;
+        return x;
+      }
+
+      if (input instanceof MetaNum) {
+        x.array = deepCloneArray(input.array);
+        x.sign = input.sign;
+        x.layer = input.layer;
+        if (input._oaIsDiag !== undefined) x._oaIsDiag = input._oaIsDiag;
+        if (input._oaRowData !== undefined) x._oaRowData = input._oaRowData.map(function (d) { return { isDiag: d.isDiag }; });
         return x;
       }
 
@@ -8302,24 +8647,14 @@
       // (-1,0) is stored as the reciprocal with sign 2 / -2.  Array/object input
       // (engine internals, JSON, parsers) is left exactly as given.
       var publicInput = false;
-      if (typeof input === "number" && input2 === undefined) {
-        publicInput = true;
-        temp = objectCreate();
-        temp.array = [[Math.abs(input)]];
-        temp.sign = input < 0 ? -1 : 1;
-        temp.layer = 0;
-        temp.normalize = P.normalize;
-        temp = temp.normalize();
-      } else if (parsedObject) {
+      if (parsedObject) {
         temp = Q.fromObject(parsedObject);
       } else if (typeof input === "string") {
         publicInput = true;
         temp = Q.fromString(input);
       } else if (Array.isArray(input)) {
         temp = Q.fromArray(input, input2, input3);
-      } else if (input instanceof MetaNum) {
-        temp = input;
-      } else if (typeof input === "object" && input !== null) {
+      } else if (typeof input === "object") {
         temp = Q.fromObject(input);
       } else {
         publicInput = true;
@@ -8349,6 +8684,7 @@
       return x;
     }
 
+    P.constructor = MetaNum;
     MetaNum.prototype = P;
 
     MetaNum.JSON = 0;

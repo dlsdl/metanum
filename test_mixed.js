@@ -5344,6 +5344,42 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G11: arithmetic, saturation & allocation fast-path invariants
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G11: arithmetic, saturation & allocation fast paths ===");
+(function () {
+  // Constructor fast-path equivalence (plain, E-level, sub-unit, special)
+  var p1 = new MetaNum(1234.5), p2 = new MetaNum(6789.1);
+  checkBool("G11 instanceof RawMetaNum/clone", p1.clone() instanceof MetaNum && p1.add(p2) instanceof MetaNum, true);
+  checkBool("G11 plain add/sub/mul/div", p1.add(p2).toNumber() === 8023.6 && p2.sub(p1).toNumber() === 5554.6 && p1.mul(2).toNumber() === 2469 && p1.div(0.5).toNumber() === 2469, true);
+  checkBool("G11 sub-unit constructor sign", new MetaNum(0.25).sign === 2 && new MetaNum(-0.25).sign === -2 && new MetaNum(1e-320).sign === 2, true);
+  checkBool("G11 isPositive/isNegative fast path", p1.isPositive() && !p1.isNegative() && !MetaNum.ZERO.isPositive() && !MetaNum.ZERO.isNegative() && MetaNum(-5).isNegative() && !MetaNum.NaN.isPositive() && !MetaNum.NaN.isNegative(), true);
+
+  // E-level fast paths & precision (including expm1 sub near equal exponents)
+  var e500 = new MetaNum("1e500"), e498 = new MetaNum("1e498"), e100 = new MetaNum("1e100");
+  checkBool("G11 E-level add exact exponent", Math.abs(e500.add(e498).array[0][0] - (500 + Math.log10(1.01))) < 1e-12, true);
+  checkBool("G11 E-level add saturation", e500.add(e100).eq(e500) && e100.add(e500).eq(e500), true);
+  checkBool("G11 E-level sub exact exponent", Math.abs(e500.sub(e498).array[0][0] - (500 + Math.log10(0.99))) < 1e-12, true);
+  checkBool("G11 E-level sub negative order", e498.sub(e500).sign === -1 && e498.sub(e500).abs().eq(e500.sub(e498)), true);
+  checkBool("G11 E-level sub saturation", e500.sub(e100).eq(e500) && e100.sub(e500).eq(e500.neg()), true);
+  checkBool("G11 E-level mul/div", e500.mul(e498).eq(new MetaNum("1e998")) && e500.div(e498).eq(100), true);
+  checkBool("G11 E-level pow", e500.pow(12.5).eq(new MetaNum("1e6250")) && MetaNum.TEN.pow(e500).eq(new MetaNum("ee500")), true);
+
+  // Saturation fast paths at EE+, F+, and layer >= 1
+  var ee500 = new MetaNum("ee500"), ee498 = new MetaNum("ee498");
+  var f100 = new MetaNum("F100"), f95 = new MetaNum("F95");
+  var eps100 = new MetaNum("1ε100"), eps50 = new MetaNum("1ε50");
+  checkBool("G11 EE/F/eps add saturation", ee500.add(ee498).eq(ee500) && f100.add(f95).eq(f100) && eps100.add(eps50).eq(eps100), true);
+  checkBool("G11 F/eps mul saturation", f100.mul(f95).eq(f100) && eps100.mul(eps50).eq(eps100), true);
+
+  // Input immutability under fast paths
+  var snapE500 = JSON.stringify(e500.array), snapE498 = JSON.stringify(e498.array);
+  var r1 = e500.add(e498), r2 = e500.sub(e498), r3 = e500.mul(e498), r4 = e500.div(e498);
+  r1.array[0][0] = 999999; r2.array[0][0] = 999999; r3.array[0][0] = 999999; r4.array[0][0] = 999999;
+  checkBool("G11 fast-path input immutability", JSON.stringify(e500.array) === snapE500 && JSON.stringify(e498.array) === snapE498, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");
