@@ -5344,6 +5344,30 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.45: rec() and div() on EE / F / G levels (reciprocal sign toggle)
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.45: rec() and div() on EE / F / G levels ===");
+(function () {
+  var ee500 = new MetaNum("ee500");
+  var f100 = new MetaNum("F100");
+  var g10 = new MetaNum("G10");
+
+  var rEE = ee500.rec();
+  var rF = f100.rec();
+  var rG = g10.rec();
+  checkBool("G10.45 rec(ee500) is sub-unit (0 < r < 1, sign=2)", rEE.sign === 2 && rEE.gt(0) && rEE.lt(1), true);
+  checkBool("G10.45 rec(F100) is sub-unit (0 < r < 1, sign=2)", rF.sign === 2 && rF.gt(0) && rF.lt(1), true);
+  checkBool("G10.45 rec(G10) is sub-unit (0 < r < 1, sign=2)", rG.sign === 2 && rG.gt(0) && rG.lt(1), true);
+  checkBool("G10.45 rec(ee500).rec() == ee500", rEE.rec().eq(ee500), true);
+  checkBool("G10.45 rec(F100).rec() == F100", rF.rec().eq(f100), true);
+  checkBool("G10.45 rec(G10).rec() == G10", rG.rec().eq(g10), true);
+  checkBool("G10.45 rec ordering: rec(G10) < rec(F100) < rec(ee500)", rG.lt(rF) && rF.lt(rEE), true);
+  checkBool("G10.45 div(1234.5, ee500) is sub-unit", new MetaNum(1234.5).div(ee500).lt(1) && new MetaNum(1234.5).div(ee500).gt(0), true);
+  checkBool("G10.45 div(1e500, ee500) is sub-unit", new MetaNum("1e500").div(ee500).lt(1) && new MetaNum("1e500").div(ee500).gt(0), true);
+  checkBool("G10.45 rec(-ee500) has sign=-2 and < 0", ee500.neg().rec().sign === -2 && ee500.neg().rec().lt(0), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");

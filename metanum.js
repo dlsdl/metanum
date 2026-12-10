@@ -1211,8 +1211,11 @@
     if (this.isNaN()) return MetaNum.NaN.clone();
     if (this.eq(MetaNum.ZERO)) return MetaNum.NaN.clone();
     if (this.isInfinite()) return MetaNum.ZERO.clone();
-    // Handle exponential format: rec(10^m) = 10^(-m)
-    if (this.layer === 0 && this.array.length === 1 && this.array[0].length > 1 && !isSmall(this)) {
+    // Handle single-level E-form only: rec(10^m) = 10^(-m).
+    // Higher levels (EE, F, G, ...) cannot negate r0[0] (10^(10^-m) = 1 ≠ 1/10^(10^m));
+    // they must fall through to the reciprocal sign toggle (1↔2, -1↔-2).
+    if (this.layer === 0 && this.array.length === 1 &&
+        this.array[0].length === 2 && this.array[0][1] === 1 && !isSmall(this)) {
       var r0 = this.array[0].slice(0);
       r0[0] = -r0[0];
       var result = new MetaNum();
