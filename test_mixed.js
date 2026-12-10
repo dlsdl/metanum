@@ -5377,6 +5377,26 @@ console.log("\n=== G11: arithmetic, saturation & allocation fast paths ===");
   var r1 = e500.add(e498), r2 = e500.sub(e498), r3 = e500.mul(e498), r4 = e500.div(e498);
   r1.array[0][0] = 999999; r2.array[0][0] = 999999; r3.array[0][0] = 999999; r4.array[0][0] = 999999;
   checkBool("G11 fast-path input immutability", JSON.stringify(e500.array) === snapE500 && JSON.stringify(e498.array) === snapE498, true);
+
+  // A sub-unit tower (sign 2, layer > 0) still swallows a layer-0 factor, and stays tiny as an exponent
+  var tinyEps = new MetaNum(10).epsilonate(5); tinyEps.sign = 2;
+  var negTinyEps = tinyEps.clone(); negTinyEps.sign = -2;
+  checkBool("G11 2 * (1/eps) == 1/eps", new MetaNum(2).mul(tinyEps).eq(tinyEps) && tinyEps.mul(2).eq(tinyEps), true);
+  checkBool("G11 0.5 * (1/eps) == 1/eps", new MetaNum(0.5).mul(tinyEps).eq(tinyEps) && tinyEps.mul(0.5).eq(tinyEps), true);
+  checkBool("G11 1e20 * (1/eps) == 1/eps", new MetaNum(1e20).mul(tinyEps).eq(tinyEps), true);
+  checkBool("G11 -2 * (1/eps) == -1/eps", new MetaNum(-2).mul(tinyEps).eq(negTinyEps), true);
+  checkBool("G11 (1/F100) * (1/eps) == 1/eps", new MetaNum("1/F100").mul(tinyEps).eq(tinyEps), true);
+  checkBool("G11 2^(1/eps) == 1", new MetaNum(2).pow(tinyEps).eq(1) && new MetaNum(1e20).pow(tinyEps).eq(1), true);
+  checkBool("G11 exp(1/eps) == 1", tinyEps.exp().eq(1), true);
+
+  // x^x does not step down across 2^53, where x changes from plain to E-form
+  var xxPrev = null, xxMono = true;
+  [9007199254740000, 9007199254740990, 9007199254740991, 9007199254740992, 9007199254740994, 9.1e15, 1e16].forEach(function (v) {
+    var xx = new MetaNum(v).pow(new MetaNum(v));
+    if (xxPrev !== null && xx.lt(xxPrev)) xxMono = false;
+    xxPrev = xx;
+  });
+  checkBool("G11 x^x monotone across 2^53", xxMono, true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────

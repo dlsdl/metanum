@@ -1320,7 +1320,10 @@
               if (prod >= 1 || _skipCanon) return makeRaw([[prod]], 1, 0);
               return new MetaNum(prod);
             }
-            if (isFinite(prod)) return makeRaw([[Math.log10(prod), 1]], 1, 0);
+            // Past 2^53 add the logs, as the E-form branch below does. log10(a·b)
+            // rounds differently and made x^x step down by one ulp between
+            // x = 2^53 − 1 (plain) and x = 2^53 (E-form).
+            return makeFromPositiveExp(Math.log10(vA) + Math.log10(vB), false);
           }
         } else if ((lenA === 1 || (lenA === 2 && rA[1] === 1)) &&
                    (lenB === 1 || (lenB === 2 && rB[1] === 1))) {
@@ -1359,6 +1362,13 @@
         if (domMul !== null) return domMul.clone().normalize();
       }
       return this.cmp(other) >= 0 ? this.clone() : other.clone();
+    }
+    // A sub-unit tower (sign 2, layer > 0) is not "beyond EE" — that test is for
+    // values above 1 — but it still swallows a layer-0 factor: 2 · (1/ε) = 1/ε.
+    // Without this the log path below reads the layered rows as a plain number.
+    if (this.layer > 0 || other.layer > 0) {
+      var domMulSub = layerDominant(this, other);
+      if (domMulSub !== null) return domMulSub.clone().normalize();
     }
 
     if (isSimple(this) && isSimple(other)) {
