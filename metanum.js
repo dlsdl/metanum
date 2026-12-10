@@ -1084,6 +1084,19 @@
     var n = other.gt(x);
     var t;
 
+    // Two sub-unit values with the smaller one below the E range
+    // (1/F100 − 1/G5): the larger one is the result. The q.div(p) test below
+    // cannot see this, since log10 of such a reciprocal has no plain form,
+    // and every branch was skipped (sub returned undefined).
+    if (isSmall(p) && isSmall(q)) {
+      var pInv = p.clone();
+      pInv.sign = 1;
+      if (pInv.gt(MetaNum.E_MAX_SAFE_INTEGER)) {
+        t = q.clone();
+        return n ? t.neg() : t;
+      }
+    }
+
     // For very large q, subtraction of small values is negligible
     if (q.gt(MetaNum.E_MAX_SAFE_INTEGER)) {
       t = q.clone();
@@ -1222,8 +1235,11 @@
     if (this.isNaN()) return MetaNum.NaN.clone();
     if (this.eq(MetaNum.ZERO)) return MetaNum.NaN.clone();
     if (this.isInfinite()) return MetaNum.ZERO.clone();
-    // Handle exponential format: rec(10^m) = 10^(-m)
-    if (this.layer === 0 && this.array.length === 1 && this.array[0].length > 1 && !isSmall(this)) {
+    // Handle single-level E-form only: rec(10^m) = 10^(-m).
+    // Higher levels (EE, F, G, ...) cannot negate r0[0] (10^(10^-m) = 1 ≠ 1/10^(10^m));
+    // they must fall through to the reciprocal sign toggle (1↔2, -1↔-2).
+    if (this.layer === 0 && this.array.length === 1 &&
+        this.array[0].length === 2 && this.array[0][1] === 1 && !isSmall(this)) {
       var r0 = this.array[0].slice(0);
       r0[0] = -r0[0];
       var result = new MetaNum();
