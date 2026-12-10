@@ -287,8 +287,9 @@
         return x;
       }
       if (!isFinite(x.array[0][0])) {
-        x.array = [[x.array[0][0] === Infinity ? Infinity : -Infinity]];
-        x.sign = 1;
+        var isNegInf = x.array[0][0] === -Infinity || x.sign === -1 || x.sign === -2;
+        x.array = [[Infinity]];
+        x.sign = isNegInf ? -1 : 1;
         x.layer = 0;
         return x;
       }
@@ -1470,10 +1471,8 @@
   P.modular = P.mod = function (other) {
     other = new MetaNum(other);
     if (other.eq(MetaNum.ZERO)) return MetaNum.ZERO.clone();
-    var tNS = toNormalizedSign(this.sign);
-    var oNS = toNormalizedSign(other.sign);
-    if (tNS * oNS === -1) return this.abs().mod(other.abs()).neg();
-    if (this.sign === -1 || this.sign === -2) return this.abs().mod(other.abs());
+    if (this.sign === -1 || this.sign === -2) return this.abs().mod(other.abs()).neg();
+    if (other.sign === -1 || other.sign === -2) return this.mod(other.abs());
     // Handle exponential format: mod(10^m, n) using modular exponentiation
     if (this.layer === 0 && this.array.length === 1 && this.array[0].length > 1 && isNumeric(other)) {
       var exp = this.array[0][0];
@@ -1634,7 +1633,9 @@
 
   P.isInteger = P.isint = function () {
     if (this.isNaN() || this.isInfinite()) return false;
-    if (isSmall(this)) return false; // Small values are between 0 and 1, not integers
+    if (isSmall(this)) {
+      return this.layer === 0 && this.array.length === 1 && this.array[0].length === 1 && this.array[0][0] === 1;
+    }
     if (this.sign === -1) return this.abs().isint();
     if (this.layer > 0 || this.array.length > 1 || this.array[0].length > 1) return true;
     return Number.isInteger(this.array[0][0]);

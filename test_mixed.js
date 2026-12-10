@@ -5344,6 +5344,20 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.48: -Infinity sign, mod dividend sign, and isint(1.rec())
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.48: -Infinity sign, mod sign, isint(1.rec()) ===");
+(function () {
+  var ninf = new MetaNum(-Infinity);
+  checkBool("G10.48 new MetaNum(-Infinity).isNegative()", ninf.isNegative() && ninf.isInfinite() && ninf.toString() === "-Infinity", true);
+  checkBool("G10.48 mod(17, -5) == 2", new MetaNum(17).mod(-5).eq(2), true);
+  checkBool("G10.48 mod(-17, 5) == -2", new MetaNum(-17).mod(5).eq(-2), true);
+  checkBool("G10.48 mod(-17, -5) == -2", new MetaNum(-17).mod(-5).eq(-2), true);
+  checkBool("G10.48 isint(1.rec()) == true", new MetaNum(1).rec().isint(), true);
+  checkBool("G10.48 isint(0.5) == false", new MetaNum(0.5).isint(), false);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");
