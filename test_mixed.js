@@ -5474,6 +5474,119 @@ console.log("\n=== G10.47: huge * (1/huge) cancellation ===");
   var e500 = new MetaNum("1e500");
   var invE500 = e500.clone(); invE500.sign = 2;
   checkBool("G10.47 1e500 * 1e-500 == 1", e500.mul(invE500).eq(1), true);
+// G10.46: sub-unit + sub-unit addition (1/A + 1/B = (A+B)/(A*B))
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.46: sub-unit + sub-unit addition ===");
+(function () {
+  var t320 = new MetaNum(1e-320);
+  var sum320 = t320.add(t320);
+  checkBool("G10.46 1e-320 + 1e-320 > 1e-320", sum320.gt(t320), true);
+  checkBool("G10.46 (1e-320 + 1e-320) / 1e-320 ≈ 2", Math.abs(sum320.div(t320).toNumber() - 2) < 1e-6, true);
+  var t500 = MetaNum.TEN.pow(-500);
+  var t502 = MetaNum.TEN.pow(-502);
+  var sum500 = t500.add(t502);
+  checkBool("G10.46 1e-500 + 1e-502 ≈ 1.01e-500", Math.abs(sum500.div(t500).toNumber() - 1.01) < 1e-6, true);
+  var t1000 = MetaNum.TEN.pow(-1000);
+  checkBool("G10.46 1e-500 + 1e-1000 saturates to 1e-500", t500.add(t1000).eq(t500) && t1000.add(t500).eq(t500), true);
+// G10.45: rec() and div() on EE / F / G levels (reciprocal sign toggle)
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.45: rec() and div() on EE / F / G levels ===");
+(function () {
+  var ee500 = new MetaNum("ee500");
+  var f100 = new MetaNum("F100");
+  var g10 = new MetaNum("G10");
+
+  var rEE = ee500.rec();
+  var rF = f100.rec();
+  var rG = g10.rec();
+  checkBool("G10.45 rec(ee500) is sub-unit (0 < r < 1, sign=2)", rEE.sign === 2 && rEE.gt(0) && rEE.lt(1), true);
+  checkBool("G10.45 rec(F100) is sub-unit (0 < r < 1, sign=2)", rF.sign === 2 && rF.gt(0) && rF.lt(1), true);
+  checkBool("G10.45 rec(G10) is sub-unit (0 < r < 1, sign=2)", rG.sign === 2 && rG.gt(0) && rG.lt(1), true);
+  checkBool("G10.45 rec(ee500).rec() == ee500", rEE.rec().eq(ee500), true);
+  checkBool("G10.45 rec(F100).rec() == F100", rF.rec().eq(f100), true);
+  checkBool("G10.45 rec(G10).rec() == G10", rG.rec().eq(g10), true);
+  checkBool("G10.45 rec ordering: rec(G10) < rec(F100) < rec(ee500)", rG.lt(rF) && rF.lt(rEE), true);
+  checkBool("G10.45 div(1234.5, ee500) is sub-unit", new MetaNum(1234.5).div(ee500).lt(1) && new MetaNum(1234.5).div(ee500).gt(0), true);
+  checkBool("G10.45 div(1e500, ee500) is sub-unit", new MetaNum("1e500").div(ee500).lt(1) && new MetaNum("1e500").div(ee500).gt(0), true);
+  checkBool("G10.45 rec(-ee500) has sign=-2 and < 0", ee500.neg().rec().sign === -2 && ee500.neg().rec().lt(0), true);
+
+  // Sums and differences of two reciprocals keep the larger one (was undefined / TypeError)
+  var rA30 = new MetaNum(10).arrow(30)(5).rec();
+  var rExp = new MetaNum(10).expande(3).rec();
+  checkBool("G10.45 rec(F100) - rec(10{30}5) == rec(F100)", rF.sub(rA30).eq(rF), true);
+  checkBool("G10.45 rec(10{30}5) - rec(F100) == -rec(F100)", rA30.sub(rF).eq(rF.neg()), true);
+  checkBool("G10.45 -rec(F100) + rec(10{30}5) == -rec(F100)", rF.neg().add(rA30).eq(rF.neg()), true);
+  checkBool("G10.45 rec(G10) - rec(10.expande(3)) == rec(G10)", rG.sub(rExp).eq(rG), true);
+  checkBool("G10.45 rec(10.expande(3)) + -rec(G10) == -rec(G10)", rExp.add(rG.neg()).eq(rG.neg()), true);
+  checkBool("G10.45 rec(ee500) - rec(F100) == rec(ee500)", rEE.sub(rF).eq(rEE), true);
+// G10.44: floor / ceil / round on negative and sub-unit values
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.44: floor / ceil / round sign and sub-unit semantics ===");
+(function () {
+  var cases = [-3.9, -3.1, -3, -0.7, -0.5, -0.3, 0, 0.3, 0.5, 0.7, 3, 3.1, 3.9];
+  for (var i = 0; i < cases.length; i++) {
+    var v = cases[i];
+    var m = new MetaNum(v);
+    checkBool("G10.44 floor(" + v + ")", m.floor().eq(Math.floor(v)), true);
+    checkBool("G10.44 ceil(" + v + ")", m.ceil().eq(Math.ceil(v)), true);
+    checkBool("G10.44 round(" + v + ")", m.round().eq(Math.round(v)), true);
+  }
+  checkBool("G10.44 tiny sub-unit floor/ceil/round",
+    new MetaNum(1e-320).floor().eq(0) && new MetaNum(1e-320).ceil().eq(1) && new MetaNum(1e-320).round().eq(0) &&
+    new MetaNum(-1e-320).floor().eq(-1) && new MetaNum(-1e-320).ceil().eq(0) && new MetaNum(-1e-320).round().eq(0), true);
+// G11: arithmetic, saturation & allocation fast-path invariants
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G11: arithmetic, saturation & allocation fast paths ===");
+(function () {
+  // Constructor fast-path equivalence (plain, E-level, sub-unit, special)
+  var p1 = new MetaNum(1234.5), p2 = new MetaNum(6789.1);
+  checkBool("G11 instanceof RawMetaNum/clone", p1.clone() instanceof MetaNum && p1.add(p2) instanceof MetaNum, true);
+  checkBool("G11 plain add/sub/mul/div", p1.add(p2).toNumber() === 8023.6 && p2.sub(p1).toNumber() === 5554.6 && p1.mul(2).toNumber() === 2469 && p1.div(0.5).toNumber() === 2469, true);
+  checkBool("G11 sub-unit constructor sign", new MetaNum(0.25).sign === 2 && new MetaNum(-0.25).sign === -2 && new MetaNum(1e-320).sign === 2, true);
+  checkBool("G11 isPositive/isNegative fast path", p1.isPositive() && !p1.isNegative() && !MetaNum.ZERO.isPositive() && !MetaNum.ZERO.isNegative() && MetaNum(-5).isNegative() && !MetaNum.NaN.isPositive() && !MetaNum.NaN.isNegative(), true);
+
+  // E-level fast paths & precision (including expm1 sub near equal exponents)
+  var e500 = new MetaNum("1e500"), e498 = new MetaNum("1e498"), e100 = new MetaNum("1e100");
+  checkBool("G11 E-level add exact exponent", Math.abs(e500.add(e498).array[0][0] - (500 + Math.log10(1.01))) < 1e-12, true);
+  checkBool("G11 E-level add saturation", e500.add(e100).eq(e500) && e100.add(e500).eq(e500), true);
+  checkBool("G11 E-level sub exact exponent", Math.abs(e500.sub(e498).array[0][0] - (500 + Math.log10(0.99))) < 1e-12, true);
+  checkBool("G11 E-level sub negative order", e498.sub(e500).sign === -1 && e498.sub(e500).abs().eq(e500.sub(e498)), true);
+  checkBool("G11 E-level sub saturation", e500.sub(e100).eq(e500) && e100.sub(e500).eq(e500.neg()), true);
+  checkBool("G11 E-level mul/div", e500.mul(e498).eq(new MetaNum("1e998")) && e500.div(e498).eq(100), true);
+  checkBool("G11 E-level pow", e500.pow(12.5).eq(new MetaNum("1e6250")) && MetaNum.TEN.pow(e500).eq(new MetaNum("ee500")), true);
+
+  // Saturation fast paths at EE+, F+, and layer >= 1
+  var ee500 = new MetaNum("ee500"), ee498 = new MetaNum("ee498");
+  var f100 = new MetaNum("F100"), f95 = new MetaNum("F95");
+  var eps100 = new MetaNum("1ε100"), eps50 = new MetaNum("1ε50");
+  checkBool("G11 EE/F/eps add saturation", ee500.add(ee498).eq(ee500) && f100.add(f95).eq(f100) && eps100.add(eps50).eq(eps100), true);
+  checkBool("G11 F/eps mul saturation", f100.mul(f95).eq(f100) && eps100.mul(eps50).eq(eps100), true);
+
+  // Input immutability under fast paths
+  var snapE500 = JSON.stringify(e500.array), snapE498 = JSON.stringify(e498.array);
+  var r1 = e500.add(e498), r2 = e500.sub(e498), r3 = e500.mul(e498), r4 = e500.div(e498);
+  r1.array[0][0] = 999999; r2.array[0][0] = 999999; r3.array[0][0] = 999999; r4.array[0][0] = 999999;
+  checkBool("G11 fast-path input immutability", JSON.stringify(e500.array) === snapE500 && JSON.stringify(e498.array) === snapE498, true);
+
+  // A sub-unit tower (sign 2, layer > 0) still swallows a layer-0 factor, and stays tiny as an exponent
+  var tinyEps = new MetaNum(10).epsilonate(5); tinyEps.sign = 2;
+  var negTinyEps = tinyEps.clone(); negTinyEps.sign = -2;
+  checkBool("G11 2 * (1/eps) == 1/eps", new MetaNum(2).mul(tinyEps).eq(tinyEps) && tinyEps.mul(2).eq(tinyEps), true);
+  checkBool("G11 0.5 * (1/eps) == 1/eps", new MetaNum(0.5).mul(tinyEps).eq(tinyEps) && tinyEps.mul(0.5).eq(tinyEps), true);
+  checkBool("G11 1e20 * (1/eps) == 1/eps", new MetaNum(1e20).mul(tinyEps).eq(tinyEps), true);
+  checkBool("G11 -2 * (1/eps) == -1/eps", new MetaNum(-2).mul(tinyEps).eq(negTinyEps), true);
+  checkBool("G11 (1/F100) * (1/eps) == 1/eps", new MetaNum("1/F100").mul(tinyEps).eq(tinyEps), true);
+  checkBool("G11 2^(1/eps) == 1", new MetaNum(2).pow(tinyEps).eq(1) && new MetaNum(1e20).pow(tinyEps).eq(1), true);
+  checkBool("G11 exp(1/eps) == 1", tinyEps.exp().eq(1), true);
+
+  // x^x does not step down across 2^53, where x changes from plain to E-form
+  var xxPrev = null, xxMono = true;
+  [9007199254740000, 9007199254740990, 9007199254740991, 9007199254740992, 9007199254740994, 9.1e15, 1e16].forEach(function (v) {
+    var xx = new MetaNum(v).pow(new MetaNum(v));
+    if (xxPrev !== null && xx.lt(xxPrev)) xxMono = false;
+    xxPrev = xx;
+  });
+  checkBool("G11 x^x monotone across 2^53", xxMono, true);
 // G10.47 follow-up to #43: iteraperiate must not decrease past 2^53
 })();
 
