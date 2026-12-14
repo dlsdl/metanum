@@ -11,13 +11,20 @@ permissions:
 
 jobs:
   test-mixed:
-    name: node test_mixed.js
+    # Several Node versions: V8 releases differ in the last bit of Math.log10 /
+    # Math.pow, which ill-conditioned values amplify. An assertion that pins
+    # digits below float64 resolution passes on one version and fails on another.
+    name: node test_mixed.js (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       - name: Run regression suite
         run: npm test

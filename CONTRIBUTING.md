@@ -4,7 +4,7 @@ Thanks for helping improve MetaNum. This guide covers the local setup, the test 
 
 ## Requirements
 
-- [Node.js](https://nodejs.org/) 22 (the CI workflow uses the same version)
+- [Node.js](https://nodejs.org/) 22 or later (CI runs the suite on Node 22, 24, and 26)
 - npm (bundled with Node.js)
 
 The library has no runtime dependencies: `metanum.js` and `format-metanum.js` are self-contained files.
@@ -31,7 +31,10 @@ When you fix a bug or change parser/formatter behavior:
 
 - add a regression vector to `test_mixed.js` that fails before the fix and passes after it;
 - keep the existing vectors passing;
-- avoid weakening assertions to make a test pass.
+- avoid weakening assertions to make a test pass;
+- pin exact stored arrays (`checkArr`) only where every float in them is exact. Results built from
+  `Math.log10` / `Math.pow` differ in the last bit between Node versions, and ill-conditioned values
+  amplify that, so assert ordering, structure, equalities, or a tolerance there instead.
 
 ## Notation semantics
 
