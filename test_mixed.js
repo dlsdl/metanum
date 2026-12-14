@@ -5658,6 +5658,32 @@ console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===")
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.50: one spelling for sub-unit values whose reciprocal is past 2^53
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
+(function () {
+  [1e16, 3e16, 2.939e16, 1e20, 1e100, 1e300].forEach(function (v) {
+    var x = MetaNum(v), r = x.rec(), rr = r.rec();
+    checkBool("G10.50 rec(" + v + ") eq MetaNum(1/" + v + ")", r.eq(MetaNum(1 / v)), true);
+    checkBool("G10.50 rec(rec(" + v + ")) eq " + v, rr.eq(x), true);
+    checkBool("G10.50 rec(rec(" + v + ")) > " + v + "/2", rr.gt(MetaNum(v / 2)), true);
+  });
+  checkArr("G10.50 MetaNum(1e-20) storage", MetaNum(1e-20), [[20, 1]]);
+  checkBool("G10.50 MetaNum(1e-20) sign", MetaNum(1e-20).sign, 2);
+  checkBool("G10.50 1 / 1e308 eq MetaNum(1e-308)", MetaNum(1).div(MetaNum(1e308)).eq(MetaNum(1e-308)), true);
+  checkBool("G10.50 older save {sign:2, [[1e20]]} reads as 1e-20",
+    MetaNum.fromJSON({ sign: 2, array: [[1e20]], layer: 0 }).eq(MetaNum(1e-20)), true);
+  // add and sub of two such values (sub returned NaN once the reciprocal was E-form)
+  var d = MetaNum(8.982e-185).sub(MetaNum(2.123e-192));
+  checkBool("G10.50 8.982e-185 - 2.123e-192", !d.isNaN() && Math.abs(d.toNumber() / (8.982e-185 - 2.123e-192) - 1) < 1e-12, true);
+  checkBool("G10.50 1e-20 - 1e-25", Math.abs(MetaNum(1e-20).sub(MetaNum(1e-25)).toNumber() / 9.9999e-21 - 1) < 1e-12, true);
+  checkBool("G10.50 1e-25 - 1e-20 < 0", MetaNum(1e-25).sub(MetaNum(1e-20)).lt(0), true);
+  var t400 = MetaNum(10).pow(-400), t401 = MetaNum(10).pow(-401);
+  checkBool("G10.50 (1e-400 - 1e-401) / 1e-400 = 0.9", Math.abs(t400.sub(t401).div(t400).toNumber() - 0.9) < 1e-9, true);
+  checkBool("G10.50 rec(15726743812833280) + 0.5 >= 0.5", MetaNum(15726743812833280).rec().add(0.5).gte(0.5), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");
