@@ -3394,7 +3394,10 @@ console.log("\n=== G7.12 format() \"null\" regression ===");
   // Γ-canonical collapse instead.  The value that triggered the leak is the
   // ω-diagonal x{10}x (the pre-unification aperiote); build it directly so
   // the regression stays pinned even though aperiote now anchors at y.
-  var cases = [["3.3G5","N1.000G5"],["2.4G5","N1.000G5"],["1.5G8","N1.000G8"],["G5","N1.000G5"]];
+  // (The first three used to expect N1.000G5 / N1.000G8: "3.3G5" was stored
+  // with a fractional count, [[1e10, 8, 3.5185]], which arrow() floored, so
+  // every mantissa gave the diagonal of G5 itself.  See G10.52.)
+  var cases = [["3.3G5","N3.300G5"],["2.4G5","N2.400G5"],["1.5G8","N1.500G8"],["G5","N1.000G5"]];
   for (var i = 0; i < cases.length; i++) {
     var got = MetaNum(cases[i][0]).arrow(10)(MetaNum(cases[i][0])).format();
     checkBool("format(" + cases[i][0] + " ω-diagonal) = " + cases[i][1] + " (no \"null\")",
@@ -5004,6 +5007,38 @@ console.log("\n=== G10.49 2{k}2 = 4 ===");
     checkBool("G10.49 2{" + k + "}2 eq 4", r !== null && r.eq(4), true);
   });
   checkBool("G10.49 2{w}2 (aperiote) eq 4", MetaNum(2).aperiote(2).eq(4), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.52 normalize(): a fractional base below an empty level ("F5507.164")
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.52 normalize: fractional base below an empty level ===");
+(function () {
+  // [h, 0, 1] is 10^^h.  normalize() moved h itself into the 10^ count, so the
+  // stored row had a fractional (or negative) count: "F5507.164" was
+  // [[1e10, 5505.164]], "F0.5" was [[1e10, -1.5]], "G1.5" was [[1e10, 8, -0.5]].
+  var cases = [
+    ["F5507.164", [5507.164, 0, 1], function () { return MetaNum(10).tetr(5507.164); }],
+    ["F3.5", [3.5, 0, 1], function () { return MetaNum(10).tetr(3.5); }],
+    ["F0.5", [0.5, 0, 1], function () { return MetaNum(10).tetr(0.5); }],
+    ["G1.5", [1.5, 0, 0, 1], function () { return MetaNum(10).pent(1.5); }],
+    ["G12.25", [12.25, 0, 0, 1], function () { return MetaNum.arrow(10, 3, 12.25); }]
+  ];
+  cases.forEach(function (c) {
+    var fromRow = MetaNum.fromArray(c[1]), fromText = MetaNum(c[0]), want = c[2]();
+    var counts = fromRow.array[0].slice(1);
+    checkBool("G10.52 " + c[0] + " counts are whole and positive",
+      counts.every(function (n) { return n > 0 && n === Math.floor(n); }), true);
+    checkBool("G10.52 " + c[0] + " row eq the operation", fromRow.eq(want), true);
+    checkBool("G10.52 " + c[0] + " text eq the operation", fromText.eq(want), true);
+    checkBool("G10.52 " + c[0] + " normalize is idempotent",
+      JSON.stringify(MetaNum.fromArray(fromRow.array).array) === JSON.stringify(fromRow.array), true);
+  });
+  // whole bases are unchanged
+  checkArr("G10.52 [5507, 0, 1]", MetaNum.fromArray([5507, 0, 1]), [[10000000000, 5505]]);
+  checkArr("G10.52 [10, 0, 2]", MetaNum.fromArray([10, 0, 2]), [[10000000000, 8, 1]]);
+  checkBool("G10.52 F5507 < F5507.164 < F5508",
+    MetaNum("F5507").lt(MetaNum("F5507.164")) && MetaNum("F5507.164").lt(MetaNum("F5508")), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────

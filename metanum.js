@@ -452,10 +452,15 @@
       // This ensures F^n(base) = F^{n-1}(E^{base}(1)) for canonical representation
       // e.g., [10, 0, 2] → [1, 10, 1], then expands to [10^10, 8, 1]
       //       [10, 9, 1] → [10^10, 8, 1] (via E-expansion), same result
+      // A fractional base keeps to the fractional-height rule arrow() uses,
+      // 10{L}h = (10{L-1})^floor(h) (10^(h - floor(h))): the whole part is the
+      // count and the rest stays in r0[0].  (Moving h itself into the count
+      // left a fractional count behind, which no later pass floors.)
       if (!small && x.layer === 0 && r0.length > 2 && !r0[1]) {
         for (var i = 2; !r0[i]; ++i) continue;
-        r0[i - 1] = r0[0];
-        r0[0] = 1;
+        var whole = Math.floor(r0[0]);
+        r0[i - 1] = whole;
+        r0[0] = r0[0] === whole ? 1 : Math.pow(10, r0[0] - whole);
         r0[i]--;
         b = true;
       }
