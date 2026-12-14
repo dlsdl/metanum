@@ -158,10 +158,8 @@
     var posExp = -expVal;
     var subSgn = negSign ? -2 : 2;
     if (!_skipCanon) {
-      if (posExp <= 308) {
-        var inv = Math.pow(10, posExp);
-        if (isFinite(inv)) return makeRaw([[inv]], subSgn, 0);
-      }
+      // the stored reciprocal follows the rule for values above 1: plain up to 2^53, E-form past it
+      if (posExp < MAX_E) return makeRaw([[Math.pow(10, posExp)]], subSgn, 0);
       return makeRaw([[posExp, 1]], subSgn, 0);
     }
     if (posExp <= 308) {
@@ -331,7 +329,9 @@
     if (r.length === 1) {
       var v = r[0];
       if (!(typeof v === 'number') || !isFinite(v) || v <= 0 || v >= 1) return x;
-      r[0] = 1 / v;
+      // a reciprocal past 2^53 is stored in E-form, as for any value above 1
+      var rv = 1 / v;
+      if (rv > MAX_SAFE_INTEGER) { r[0] = -Math.log10(v); r[1] = 1; } else r[0] = rv;
       x.sign = x.sign === -1 ? -2 : 2;
       return x;
     }
@@ -431,8 +431,11 @@
         b = true;
       }
 
-      // Normalize r0[0] only for non-small values
-      if (!small && x.layer === 0 && r0[0] > MAX_SAFE_INTEGER) {
+      // Normalize r0[0] for values above 1, and for the stored reciprocal of a sub-unit value
+      // (sign ±2) past 2^53: that is E-form too ([[20, 1]] for 1e-20), so an older save with
+      // [[1e20]] reads back as the same value instead of one cmp() tells apart.
+      if ((!small || (r0.length === 1 && (x.sign === 2 || x.sign === -2))) &&
+          x.layer === 0 && r0[0] > MAX_SAFE_INTEGER) {
         r0[1] = (r0[1] || 0) + 1;
         r0[0] = Math.log10(r0[0]);
         b = true;
@@ -1201,6 +1204,11 @@
           maxInv.div(minInv).gt(MetaNum.MAX_SAFE_INTEGER)) {
         return (xInv.lte(oInv) ? x : other).clone();
       }
+      // two ordinary doubles add directly (one rounding instead of the formula's four)
+      var xNum = x.toNumber(), oNum = other.toNumber();
+      if (isFinite(xNum) && isFinite(oNum) && Math.min(xNum, oNum) >= 2.2250738585072014e-308) {
+        return new MetaNum(xNum + oNum);
+      }
       return xInv.add(oInv).div(xInv.mul(oInv));
     }
 
@@ -1306,10 +1314,21 @@
     if (isSmall(p) && isSmall(q)) {
       var pInv = p.clone();
       pInv.sign = 1;
-      if (pInv.gt(MetaNum.E_MAX_SAFE_INTEGER)) {
+      if (pInv.gt(MetaNum.E_MAX_SAFE_INTEGER) || q.div(p).gt(MetaNum.MAX_SAFE_INTEGER)) {
         t = q.clone();
         return n ? t.neg() : t;
       }
+      // Both sub-unit and within 2^53 of each other. Two ordinary doubles subtract directly;
+      // otherwise 1/P − 1/Q = (Q − P)/(P·Q) on the stored reciprocals (P = 1/p > Q = 1/q).
+      // The branches below read r0 as the value itself, which an E-form reciprocal is not.
+      var xNum = x.toNumber(), oNum = other.toNumber();
+      if (xNum > 0 && oNum > 0 && isFinite(xNum) && isFinite(oNum) && Math.min(xNum, oNum) >= 2.2250738585072014e-308) {
+        return new MetaNum(xNum - oNum);
+      }
+      var qInv = q.clone();
+      qInv.sign = 1;
+      t = pInv.sub(qInv).div(pInv.mul(qInv));
+      return n ? t.neg() : t;
     }
 
     // For very large q, subtraction of small values is negligible
@@ -1548,20 +1567,10 @@
     if (this.isNaN()) return MetaNum.NaN.clone();
     if (this.eq(MetaNum.ZERO)) return MetaNum.NaN.clone();
     if (this.isInfinite()) return MetaNum.ZERO.clone();
-    // Handle single-level E-form only: rec(10^m) = 10^(-m).
-    // Higher levels (EE, F, G, ...) cannot negate r0[0] (10^(10^-m) = 1 ≠ 1/10^(10^m));
-    // they must fall through to the reciprocal sign toggle (1↔2, -1↔-2).
-    if (this.layer === 0 && this.array.length === 1 &&
-        this.array[0].length === 2 && this.array[0][1] === 1 && !isSmall(this)) {
-      var r0 = this.array[0].slice(0);
-      r0[0] = -r0[0];
-      var result = new MetaNum();
-      result.array = [r0];
-      result.sign = this.sign;
-      result.layer = 0;
-      result.normalize = P.normalize;
-      return result.normalize();
-    }
+    // Every level, E-form included, takes the reciprocal sign toggle: a sub-unit value
+    // stores its reciprocal, so 1/x keeps x's array exactly. Negating r0[0] of an E-form
+    // gave a plain [[1e-20]] with sign 1 for 10^16 .. 10^308; rec() of that is sign 2 with
+    // [[1e-20]], which cmp read as tiny, so rec(rec(1e20)) < 5e19.
     var x = this.clone();
     // Toggle between large and small: 1↔2, -1↔-2
     x.sign = x.sign === 1 ? 2 : x.sign === 2 ? 1 : x.sign === -1 ? -2 : -1;
@@ -8853,7 +8862,8 @@
             }
           }
           if (!_skipCanon) {
-            x.array = [[1 / av]];
+            // reciprocal past 2^53 in E-form, as canonicalizeSubUnit stores it
+            x.array = 1 / av > MAX_SAFE_INTEGER ? [[-Math.log10(av), 1]] : [[1 / av]];
             x.sign = sgn === -1 ? -2 : 2;
           } else {
             x.array = [[av]];
