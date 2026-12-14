@@ -1691,10 +1691,24 @@
       if (other.mod(2).eq(MetaNum.ONE)) return x.abs().root(other).neg();
       return MetaNum.NaN.clone();
     }
+    // A negative degree is the reciprocal of the positive one (root(16, -2) = 1/4).
+    if (other.sign === -1 || other.sign === -2) return x.root(other.neg()).rec();
     if (isNumeric(x) && isNumeric(other)) {
       // magnitudeOf: a sub-unit x (sign 2) stores the reciprocal in r0, so
       // sqrt(0.25) must read 0.25, not the stored 4 (which gave 2).
-      return new MetaNum(Math.pow(magnitudeOf(x), 1 / magnitudeOf(other)));
+      var plainRoot = Math.pow(magnitudeOf(x), 1 / magnitudeOf(other));
+      // outside the normal double range (root(1e300, 0.5) = 1e600): pow() below
+      if (isFinite(plainRoot) && plainRoot >= 2.2250738585072014e-308) return new MetaNum(plainRoot);
+    }
+    // A sub-unit x stores its reciprocal, in E-form past 2^53 (1e-20 is
+    // [[20, 1]] sign 2).  root(1/v) = 1/root(v); the row arithmetic below
+    // reads the row as the value itself, so sqrt(1e-20) came out as 1e10.
+    if (x.sign === 2 && !isNumeric(x)) return x.rec().root(other).rec();
+    // That arithmetic also reads the degree as a plain number of at least 1.
+    // A sub-unit degree (stored as its reciprocal) or an E-form degree goes
+    // through pow(): root(x, n) = x^(1/n).
+    if (x.layer === 0 && x.array.length === 1 && !(isNumeric(other) && other.sign === 1)) {
+      return x.pow(other.rec());
     }
     // Handle E^m format (iterated exponentiation levels)
     if (x.layer === 0 && x.array.length === 1 && x.array[0].length > 1 && isNumeric(other)) {
