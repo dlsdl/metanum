@@ -5112,6 +5112,9 @@ console.log("\n=== G10.46 arrow(k)(h) above maxCols ===");
     checkBool("G10.46 10{" + k + "}2.5 strictly between 2 and 3", A(k, 2.5).gt(A(k, 2)) && A(k, 2.5).lt(A(k, 3)), true);
     // x{k}f = x^f for 0 < f < 1, as at every level up to maxCols
     checkArr("G10.46 10{" + k + "}0.5 = 10^0.5", A(k, 0.5), [[Math.pow(10, 0.5)]]);
+    // the same height passed as a MetaNum (stored as the sub-unit reciprocal, sign 2)
+    checkBool("G10.46 10{" + k + "}MetaNum(0.5) eq 10{" + k + "}0.5", A(k, MetaNum(0.5)).eq(A(k, 0.5)), true);
+    checkBool("G10.46 10{" + k + "}MetaNum(0.875) < 10{" + k + "}1", A(k, MetaNum(0.875)).lt(A(k, 1)), true);
     // no fractional row counts ("only array[0][0] is fractional")
     var v = A(k, 100.5), whole = true;
     for (var r = 1; r < v.array.length; r++) if (v.array[r][0] !== Math.floor(v.array[r][0])) whole = false;

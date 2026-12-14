@@ -2811,7 +2811,7 @@
       //     written as a fractional row count above 100, and treated as
       //     >= 1 below 1.
       if (arrowsNum >= MetaNum.maxCols && isSimple(t) && !isSmall(t) &&
-          t.toNumber() >= 2 && other.sign === 1) {
+          t.toNumber() >= 2 && (other.sign === 1 || other.sign === 2)) {
         if (!isFinite(yNumPre) || yNumPre > MAX_SAFE_INTEGER) {
           var onceMore = applyLevelAboveColsOnce(other, arrowsNum);
           if (onceMore !== null) return onceMore;
