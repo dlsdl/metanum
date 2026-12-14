@@ -19,6 +19,7 @@
 
   MAX_SAFE_INTEGER = 9007199254740991,
   MAX_E = Math.log10(MAX_SAFE_INTEGER),
+  MIN_NORMAL = 2.2250738585072014e-308,   // smallest double with a full mantissa
 
   P = {},
   Q = {},
@@ -1631,7 +1632,11 @@
 
     if (isSimple(this) && isSimple(other)) {
       var powVal = Math.pow(this.toNumber(), other.toNumber());
-      if (Number.isFinite(powVal) && Math.abs(powVal) <= MAX_SAFE_INTEGER && powVal !== 0) return new MetaNum(powVal);
+      // A subnormal double (below 2^-1022) has lost mantissa bits, down to one
+      // at 5e-324: Math.pow(10, -320) is 9.99989e-321.  Those results take the
+      // log-domain path below, like the ones that underflow to 0.
+      if (Number.isFinite(powVal) && Math.abs(powVal) <= MAX_SAFE_INTEGER &&
+          Math.abs(powVal) >= MIN_NORMAL) return new MetaNum(powVal);
     }
     // For small exponents: 10^small approaches 1 from above
     if (isSimple(this) && isSimple(other) && isSmall(other)) {

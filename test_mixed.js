@@ -4898,6 +4898,30 @@ console.log("\n=== G10.35 Issue #35: tower-height encoded elementary operations 
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.53 pow(): results in the subnormal double range (1e-308 .. 5e-324)
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.53 pow results in the subnormal double range ===");
+(function () {
+  // Math.pow(10, -320) is the subnormal 9.99989e-321, so 10^-320 was stored as
+  // 10^-320.000004834948 and 10^-323 as 10^-323.0051853474518, while 10^-308
+  // and 10^-324 (which underflows to 0 and took the log path) were exact.
+  [-308, -309, -310.5, -315, -320, -323, -324, -330].forEach(function (e) {
+    var v = MetaNum(10).pow(e);
+    checkBool("G10.53 10^" + e + " storage", JSON.stringify(v.array) + " sign " + v.sign, "[[" + (-e) + ",1]] sign 2");
+    checkBool("G10.53 10^" + e + " eq rec(10^" + (-e) + ")", v.eq(MetaNum(10).pow(-e).rec()), true);
+  });
+  checkBool("G10.53 10^-320 * 10^320 eq 1", MetaNum(10).pow(-320).mul(MetaNum(10).pow(320)).eq(1), true);
+  checkBool("G10.53 10^-321 < 10^-320 < 10^-319",
+    MetaNum(10).pow(-321).lt(MetaNum(10).pow(-320)) && MetaNum(10).pow(-320).lt(MetaNum(10).pow(-319)), true);
+  // other bases: the exponent of the result is right to the usual 1e-12
+  checkBool("G10.53 7^-380", Math.abs(MetaNum(7).pow(-380).rec().log10().toNumber() / (380 * Math.log10(7)) - 1) < 1e-12, true);
+  checkBool("G10.53 2^-1070", Math.abs(MetaNum(2).pow(-1070).rec().log10().toNumber() / (1070 * Math.log10(2)) - 1) < 1e-12, true);
+  // results at or above 2^-1022 are unchanged
+  checkOp("G10.53 10^-300", MetaNum(10).pow(-300), 1e-300, 1e-312);
+  checkOp("G10.53 2^-10", MetaNum(2).pow(-10), Math.pow(2, -10), 1e-18);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.45 follow-up to #35: elementary operations above the tetration slot,
 // and roots at ordinary tower heights
 // ───────────────────────────────────────────────────────────────────────────
