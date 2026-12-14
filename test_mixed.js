@@ -5468,6 +5468,9 @@ console.log("\n=== G10.49: K04 base-1 arrow and aperiote collapse ===");
   checkBool("G10.49 MetaNum(1).aperiote(100) == 1", new MetaNum(1).aperiote(100).eq(1), true);
   checkBool("G10.49 MetaNum.arrow(1, 39, 39) == 1", MetaNum.arrow(1, 39, 39).eq(1), true);
   checkBool("G10.49 MetaNum(1).arrow(50)(20) == 1", new MetaNum(1).arrow(50)(20).eq(1), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.48: -Infinity sign, mod dividend sign, and isint(1.rec())
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.48: -Infinity sign, mod sign, isint(1.rec()) ===");
@@ -5479,6 +5482,9 @@ console.log("\n=== G10.48: -Infinity sign, mod sign, isint(1.rec()) ===");
   checkBool("G10.48 mod(-17, -5) == -2", new MetaNum(-17).mod(-5).eq(-2), true);
   checkBool("G10.48 isint(1.rec()) == true", new MetaNum(1).rec().isint(), true);
   checkBool("G10.48 isint(0.5) == false", new MetaNum(0.5).isint(), false);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.47: huge * (1/huge) cancellation before EE_MAX_SAFE_INTEGER saturation
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.47: huge * (1/huge) cancellation ===");
@@ -5494,6 +5500,9 @@ console.log("\n=== G10.47: huge * (1/huge) cancellation ===");
   var e500 = new MetaNum("1e500");
   var invE500 = e500.clone(); invE500.sign = 2;
   checkBool("G10.47 1e500 * 1e-500 == 1", e500.mul(invE500).eq(1), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.46: sub-unit + sub-unit addition (1/A + 1/B = (A+B)/(A*B))
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.46: sub-unit + sub-unit addition ===");
@@ -5508,6 +5517,9 @@ console.log("\n=== G10.46: sub-unit + sub-unit addition ===");
   checkBool("G10.46 1e-500 + 1e-502 ≈ 1.01e-500", Math.abs(sum500.div(t500).toNumber() - 1.01) < 1e-6, true);
   var t1000 = MetaNum.TEN.pow(-1000);
   checkBool("G10.46 1e-500 + 1e-1000 saturates to 1e-500", t500.add(t1000).eq(t500) && t1000.add(t500).eq(t500), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.45: rec() and div() on EE / F / G levels (reciprocal sign toggle)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.45: rec() and div() on EE / F / G levels ===");
@@ -5539,6 +5551,9 @@ console.log("\n=== G10.45: rec() and div() on EE / F / G levels ===");
   checkBool("G10.45 rec(G10) - rec(10.expande(3)) == rec(G10)", rG.sub(rExp).eq(rG), true);
   checkBool("G10.45 rec(10.expande(3)) + -rec(G10) == -rec(G10)", rExp.add(rG.neg()).eq(rG.neg()), true);
   checkBool("G10.45 rec(ee500) - rec(F100) == rec(ee500)", rEE.sub(rF).eq(rEE), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.44: floor / ceil / round on negative and sub-unit values
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.44: floor / ceil / round sign and sub-unit semantics ===");
@@ -5554,6 +5569,9 @@ console.log("\n=== G10.44: floor / ceil / round sign and sub-unit semantics ==="
   checkBool("G10.44 tiny sub-unit floor/ceil/round",
     new MetaNum(1e-320).floor().eq(0) && new MetaNum(1e-320).ceil().eq(1) && new MetaNum(1e-320).round().eq(0) &&
     new MetaNum(-1e-320).floor().eq(-1) && new MetaNum(-1e-320).ceil().eq(0) && new MetaNum(-1e-320).round().eq(0), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G11: arithmetic, saturation & allocation fast-path invariants
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G11: arithmetic, saturation & allocation fast paths ===");
@@ -5607,9 +5625,10 @@ console.log("\n=== G11: arithmetic, saturation & allocation fast paths ===");
     xxPrev = xx;
   });
   checkBool("G11 x^x monotone across 2^53", xxMono, true);
-// G10.47 follow-up to #43: iteraperiate must not decrease past 2^53
 })();
 
+// ───────────────────────────────────────────────────────────────────────────
+// G10.47 follow-up to #43: iteraperiate must not decrease past 2^53
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===");
 (function () {

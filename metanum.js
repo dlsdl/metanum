@@ -1202,9 +1202,6 @@
         return (xInv.lte(oInv) ? x : other).clone();
       }
       return xInv.add(oInv).div(xInv.mul(oInv));
-      var xInv = x; xInv.sign = 1;
-      var oInv = other.clone(); oInv.sign = 1;
-      return xInv.add(oInv).rec();
     }
 
     var cmpVal = x.cmp(other);
@@ -1320,7 +1317,6 @@
       t = q.clone();
       t = n ? t.neg() : t;
     } else if (q.div(p).gt(MetaNum.MAX_SAFE_INTEGER)) {
-    if (q.gt(MetaNum.E_MAX_SAFE_INTEGER) || q.div(p).gt(MetaNum.MAX_SAFE_INTEGER)) {
       t = q.clone();
       t = n ? t.neg() : t;
     } else if (!q.array[0][1]) {
@@ -1338,41 +1334,6 @@
   };
 
   P.times = P.mul = function (other) {
-    var x = this.clone();
-    other = new MetaNum(other);
-
-    var xNS = toNormalizedSign(x.sign);
-    var oNS = toNormalizedSign(other.sign);
-    var resultNormSign = xNS * oNS;
-
-    if (resultNormSign === -1) return x.abs().mul(other.abs()).neg();
-    if (x.sign === -2 || x.sign === -1) return x.abs().mul(other.abs());
-    if (x.isNaN() || other.isNaN()) return MetaNum.NaN.clone();
-    if (x.eq(MetaNum.ZERO) && other.isInfinite()) return MetaNum.NaN.clone();
-    if (x.isInfinite() && other.eq(MetaNum.ZERO)) return MetaNum.NaN.clone();
-    if (other.eq(MetaNum.ZERO)) return MetaNum.ZERO.clone();
-    if (other.eq(MetaNum.ONE)) return x.clone();
-    if (x.eq(MetaNum.ZERO)) return MetaNum.ZERO.clone();
-    if (x.eq(MetaNum.ONE)) return other.clone();
-    if (x.isInfinite()) return x;
-    if (other.isInfinite()) return other;
-
-    // Sub-unit * non-sub-unit: a * (1/b) = a / b. Must run before the
-    // EE_MAX_SAFE_INTEGER / layer saturation shortcuts so F100 * (1/F100) = 1
-    // and 1ε100 * (1/1ε100) = 1 instead of saturating to the huge operand.
-    var xSmall = isSmall(x);
-    var oSmall = isSmall(other);
-    if (xSmall !== oSmall && (!isSimple(x) || !isSimple(other))) {
-      if (xSmall) {
-        var xUnwrapped = x.clone(); xUnwrapped.sign = 1;
-        return other.div(xUnwrapped);
-      } else {
-        var oUnwrapped = other.clone(); oUnwrapped.sign = 1;
-        return x.div(oUnwrapped);
-      }
-    }
-
-    if (x.max(other).gt(MetaNum.EE_MAX_SAFE_INTEGER)) return x.max(other);
     if (!(other instanceof MetaNum)) other = new MetaNum(other);
 
     // Fast path: both positive, layer 0, single row, finite r0[0]
@@ -1430,6 +1391,21 @@
     if (isOneFast(this)) return other.clone();
     if (xInf) return this.clone();
     if (oInf) return other.clone();
+
+    // Sub-unit * non-sub-unit: a * (1/b) = a / b. Must run before the
+    // EE_MAX_SAFE_INTEGER / layer saturation shortcuts so F100 * (1/F100) = 1
+    // and 1ε100 * (1/1ε100) = 1 instead of saturating to the huge operand.
+    var xSmall = isSmall(this);
+    var oSmall = isSmall(other);
+    if (xSmall !== oSmall && (!isSimple(this) || !isSimple(other))) {
+      if (xSmall) {
+        var xUnwrapped = this.clone(); xUnwrapped.sign = 1;
+        return other.div(xUnwrapped);
+      } else {
+        var oUnwrapped = other.clone(); oUnwrapped.sign = 1;
+        return this.div(oUnwrapped);
+      }
+    }
 
     // O(1) saturation above EE_MAX_SAFE_INTEGER (includes layer > 0, ordinal rows, F+)
     if (isBeyondEEMaxSafe(this) || isBeyondEEMaxSafe(other)) {
@@ -8887,7 +8863,7 @@
           return x;
         }
         x.array = [[isNaN(input) ? NaN : Infinity]];
-        x.sign = 1;
+        x.sign = input === -Infinity ? -1 : 1;
         x.layer = 0;
         return x;
       }
