@@ -4833,6 +4833,38 @@ console.log("\n=== G10.48 toString round-trip: spaced chains and array notation 
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.51 Hyper-E prefix forms: k leading E's are k applications of 10^
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.51 Hyper-E prefix forms ===");
+(function () {
+  function safe(f) { try { return f(); } catch (e) { return "THROWS " + e.message; } }
+  // fromHyperE("EE100") was 10^100, "EEE100" was E^98 1e10, "E400" was Infinity
+  checkArr("G10.51 fromHyperE EE100", MetaNum.fromHyperE("EE100"), [[100, 2]]);
+  checkArr("G10.51 fromHyperE EEE100", MetaNum.fromHyperE("EEE100"), [[100, 3]]);
+  checkArr("G10.51 fromHyperE E^12 100", MetaNum.fromHyperE("EEEEEEEEEEEE100"), [[100, 12]]);
+  checkArr("G10.51 fromHyperE E400", MetaNum.fromHyperE("E400"), [[400, 1]]);
+  checkBool("G10.51 fromHyperE EE-1 = 10^0.1", Math.abs(MetaNum.fromHyperE("EE-1").toNumber() - Math.pow(10, 0.1)) < 1e-12, true);
+  checkBool("G10.51 fromHyperE E-320 eq 10^320 reciprocal", MetaNum.fromHyperE("E-320").eq(MetaNum("1e320").rec()), true);
+  checkBool("G10.51 fromHyperE -EE100 eq -(10^10^100)", MetaNum.fromHyperE("-EE100").eq(MetaNum("EE100").neg()), true);
+  // toHyperE of a sub-unit E-form overflowed the stack in slog()
+  checkBool("G10.51 toHyperE 1e-320", safe(function () { return MetaNum("1e-320").toHyperE(); }), "E-320");
+  checkBool("G10.51 toHyperE -1e-320", safe(function () { return MetaNum("1e-320").neg().toHyperE(); }), "-E-320");
+  checkBool("G10.51 toHyperE 1/EE100", safe(function () { return MetaNum("EE100").rec().toHyperE(); }), "EE100\u207B\u00B9");
+  // a plain number is written as itself: "E4.091491" read back as 12344.99…
+  checkBool("G10.51 toHyperE 12345", MetaNum(12345).toHyperE(), "12345");
+  checkBool("G10.51 toHyperE 1e6", MetaNum(1e6).toHyperE(), "E6");
+  checkBool("G10.51 toHyperE 1e15 + 1", MetaNum(1e15 + 1).toHyperE(), "1000000000000001");
+  // every text toHyperE() writes for these reads back as the same value
+  [MetaNum(12345), MetaNum(1e15 + 1), MetaNum(100), MetaNum(0.25), MetaNum("1e400"), MetaNum("EE100"),
+    MetaNum("EEE100"), MetaNum.fromArray([100, 6]), MetaNum("1e-320"), MetaNum("1e-320").neg(),
+    MetaNum("EE100").rec(), MetaNum("1e400").rec(), MetaNum(10).tetr(100).rec()].forEach(function (v) {
+    var text = safe(function () { return v.toHyperE(); });
+    var back = safe(function () { return MetaNum.fromHyperE(text); });
+    checkBool("G10.51 fromHyperE(toHyperE) " + text, back instanceof MetaNum && back.eq(v), true);
+  });
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.35 Issue #35: log10 / ln / sqrt / pow / 10^x on 10↑↑h for h >= 1e16
 // 未饱和区（h ≤ 9.007e15）逐字快照保护；饱和区（h ≥ 1e16）按精度饱和值不变。
 // ───────────────────────────────────────────────────────────────────────────

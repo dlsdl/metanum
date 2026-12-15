@@ -6775,18 +6775,31 @@
   };
 
   P.toHyperE = function () {
-    if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toHyperE();
     if (this.isNaN()) return "NaN";
+    if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toHyperE();
     if (this.isInfinite()) return "Infinity";
     if (isSimple(this)) {
       var v = magnitudeOf(this);   // sub-unit r0 holds the reciprocal
-      if (v < 10) return String(v);
-      // Ea means 10^a; drop the toFixed tail so E15 is not "E15.000000".
-      return "E" + String(Number(Math.log10(v).toFixed(6)));
+      // Ea means 10^a, so an exact power of ten is E<k>.  Any other plain
+      // number is written as itself: a rounded log10 ("E4.091491" for 12345)
+      // names a different number.
+      var k = Math.round(Math.log10(v));
+      if (k >= 1 && Math.pow(10, k) === v) return "E" + String(k);
+      return String(v);
     }
     // Hyper-E has no faithful compact form for ordinal rows / ε layers; keep
     // the exact MetaNum spelling instead of emitting a bogus E…#… chain.
     if (this.layer > 0) return this.toString();
+    // A sub-unit value stores its reciprocal: 10^-320 is r0 = [320, 1], "E-320".
+    // Past that, the reciprocal is spelled and marked "⁻¹", as toBeaf() does.
+    // (slog() below is only defined for the value at or above 1.)
+    if (this.sign === 2) {
+      var sr = this.array[0];
+      if (this.array.length === 1 && sr.length === 2 && sr[1] === 1) return "E-" + String(sr[0]);
+      var recip = this.clone();
+      recip.sign = 1;
+      return recip.toHyperE() + "\u207B\u00B9";
+    }
     if (this.array.length === 1 && this.array[0].length >= 2) {
       var row = this.array[0];
       var a = row[0];
@@ -7009,31 +7022,42 @@
       x.sign = negateIt ? -1 : 1;
       return x;
     }
-    // Ea#b / E1#n (Hyper-E argument form) goes through the fromString path.
-    if (s.indexOf('#') >= 0) {
-      return MetaNum.fromString((negateIt ? "-" : "") + s);
+    // The "⁻¹" suffix toHyperE() writes for a sub-unit value past 10^-e.
+    var reciprocal = false;
+    if (s.charAt(0) === "E" && s.slice(-2) === "\u207B\u00B9") {
+      reciprocal = true;
+      s = s.slice(0, -2).trim();
     }
-    var count = 0;
-    while (s[0] === "E") {
-      count++;
-      s = s.substring(1).trim();
-      if (s[0] === "#") {
-        s = s.substring(1);
+    var x;
+    if (s.indexOf('#') >= 0) {
+      // Ea#b / E1#n (Hyper-E argument form) goes through the fromString path.
+      x = MetaNum.fromString(s);
+    } else {
+      var count = 0;
+      while (s[0] === "E") {
+        count++;
+        s = s.substring(1).trim();
+      }
+      if (count === 0) {
+        return MetaNum.fromString((negateIt ? "-" : "") + s);
+      }
+      // k leading E's are k applications of 10^: EE100 = 10^10^100.
+      var a = s === "" ? NaN : Number(s);
+      // 10^-a as the reciprocal of 10^a: the double 10^-320 is subnormal.
+      x = a < 0 ? MetaNum.TEN.pow(-a).rec() : MetaNum.TEN.pow(a);
+      var applied = 1;
+      // A few steps one at a time (the value may start below 1), then the rest
+      // of the count goes into the tower entry at once.
+      while (applied < count && applied < 8) { x = MetaNum.TEN.pow(x); applied++; }
+      if (applied < count && x.sign === 1 && x.layer === 0 && x.array.length === 1 &&
+          isFinite(x.array[0][0])) {
+        var row = x.array[0].slice(0);
+        row[1] = (row[1] || 0) + (count - applied);
+        x = MetaNum.fromArray([row], 1, 0);
       }
     }
-    if (count === 0) {
-      return MetaNum.fromString((negateIt ? "-" : "") + s);
-    }
-    var x = new MetaNum();
-    if (count === 1) {
-      x.array = [[Math.pow(10, Number(s))]];
-    } else {
-      x.array = [[Number(s)]];
-      for (var i = 1; i < count; i++) x.array[0].push(i === count - 1 ? 1 : 0);
-    }
-    x.sign = negateIt ? -1 : 1;
-    x.layer = 0;
-    return x.normalize();
+    if (reciprocal) x = x.rec();
+    return negateIt ? x.neg() : x;
   };
 
   Q.fromString = function (input) {
