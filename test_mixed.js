@@ -5818,6 +5818,22 @@ console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.59: 0 / y and 0 mod y for y above EE_MAX_SAFE_INTEGER
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.59: 0 / y and 0 mod y for huge y ===");
+(function () {
+  var huge = [["F5", MetaNum("F5")], ["G5", MetaNum("G5")], ["-F5", MetaNum("-F5")], ["10{30}5", MetaNum(10).arrow(30)(5)],
+              ["10.expande(3)", MetaNum(10).expande(3)], ["10.epsilonate(5)", MetaNum(10).epsilonate(5)]];
+  for (var i = 0; i < huge.length; i++) {
+    checkBool("G10.59 0 / " + huge[i][0] + " == 0", MetaNum(0).div(huge[i][1]).eq(0), true);
+    checkBool("G10.59 0 mod " + huge[i][0] + " == 0", MetaNum(0).mod(huge[i][1]).eq(0), true);
+  }
+  checkBool("G10.59 0 / 1e400 == 0 (unchanged)", MetaNum(0).div("1e400").eq(0), true);
+  checkBool("G10.59 0 / 0 is NaN (unchanged)", MetaNum(0).div(0).isNaN(), true);
+  checkBool("G10.59 5 / 0 is Infinity (unchanged)", MetaNum(5).div(0).isInfinite(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");
