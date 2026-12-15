@@ -5028,6 +5028,41 @@ console.log("\n=== G10.37 Issue #37: slog continuity and round-trips ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.54 root(): values below 2^-53, and degrees that are not a plain n >= 1
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.54 root of sub-unit values; fractional, negative and huge degrees ===");
+(function () {
+  function rel(v, want) { return Math.abs(v.toNumber() / want - 1); }
+  // A value below 2^-53 stores its reciprocal in E-form, and root() returned
+  // the root of that reciprocal: sqrt(1e-20) was 1e10 and sqrt(1e-16) was 1e8.
+  checkBool("G10.54 sqrt(1e-20) = 1e-10", rel(MetaNum(1e-20).sqrt(), 1e-10) < 1e-12, true);
+  checkBool("G10.54 sqrt(1e-16) = 1e-8", rel(MetaNum(1e-16).sqrt(), 1e-8) < 1e-12, true);
+  checkBool("G10.54 cbrt(3e-50)", rel(MetaNum(3e-50).cbrt(), Math.cbrt(3e-50)) < 1e-12, true);
+  checkBool("G10.54 cbrt(-1e-30) = -1e-10", rel(MetaNum(-1e-30).cbrt(), -1e-10) < 1e-12, true);
+  checkBool("G10.54 sqrt(1e-20) < 1", MetaNum(1e-20).sqrt().lt(1), true);
+  checkBool("G10.54 sqrt(1e-400)^2 eq 1e-400", MetaNum("1e-400").sqrt().pow(2).eq(MetaNum("1e-400")), true);
+  checkBool("G10.54 sqrt(1e-400) eq rec(sqrt(1e400))", MetaNum("1e-400").sqrt().eq(MetaNum("1e400").sqrt().rec()), true);
+  checkBool("G10.54 sqrt(1/EE100) eq rec(sqrt(EE100))", MetaNum("EE100").rec().sqrt().eq(MetaNum("EE100").sqrt().rec()), true);
+  checkBool("G10.54 sqrt is increasing through 2^-53",
+    MetaNum(1e-17).sqrt().lt(MetaNum(1e-16).sqrt()) && MetaNum(1e-16).sqrt().lt(MetaNum(1e-15).sqrt()), true);
+  // The degree: a fraction was read as its stored reciprocal (root(1e400, 0.5)
+  // was 1e200), a negative sign was dropped (root(16, -2) was 4), and an
+  // E-form degree returned x unchanged (root(1e400, 1e20) was 1e400).
+  checkArr("G10.54 root(1e400, 0.5) = 1e800", MetaNum("1e400").root(0.5), [[800, 1]]);
+  checkBool("G10.54 root(1e400, 0.5) eq 1e400^2", MetaNum("1e400").root(0.5).eq(MetaNum("1e400").pow(2)), true);
+  checkBool("G10.54 root(16, -2) = 0.25", MetaNum(16).root(-2).toNumber(), 0.25);
+  checkBool("G10.54 root(1e400, -2) eq 1e-200", MetaNum("1e400").root(-2).eq(MetaNum("1e-200")), true);
+  checkArr("G10.54 root(1e300, 0.5) = 1e600", MetaNum(1e300).root(0.5), [[600, 1]]);
+  checkArr("G10.54 root(EE100, 1e20) = EE80", MetaNum("EE100").root(1e20), [[80, 2]]);
+  checkBool("G10.54 root(1e400, 1e20) < 10", MetaNum("1e400").root(1e20).lt(10), true);
+  // unchanged
+  checkArr("G10.54 root(1e400, 2) = 1e200", MetaNum("1e400").root(2), [[200, 1]]);
+  checkBool("G10.54 root(16, 0.5) = 256", MetaNum(16).root(0.5).toNumber(), 256);
+  checkBool("G10.54 sqrt(0.25) = 0.5", MetaNum(0.25).sqrt().toNumber(), 0.5);
+  checkBool("G10.54 cbrt(-8) = -2", MetaNum(-8).cbrt().toNumber(), -2);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.38 Issue #38: arrow(k)(h) fractional heights for k >= maxCols
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.38 Issue #38: fractional-height construction at k >= 20 ===");
