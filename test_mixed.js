@@ -5684,6 +5684,29 @@ console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.58: x.format() under Node without a global MetaNum
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
+(function () {
+  // This file assigns the global on line 1, so the plain-require case needs a fresh process.
+  if (typeof require !== "function" || typeof process === "undefined" || !process.execPath) {
+    console.log("SKIP | G10.58 needs Node (child process)");
+    return;
+  }
+  var script = "var M = require('./metanum.js');" +
+    "var out = [typeof MetaNum, M(5).format(), M('G600').format(), M.hardy(4166).format()," +
+    " require('./format-metanum.js').format(M(1234567.5))];" +
+    "process.stdout.write(out.join('|'));";
+  var got;
+  try {
+    got = require("child_process").execFileSync(process.execPath, ["-e", script], { cwd: __dirname, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (e) {
+    got = "threw: " + String(e.stderr || e.message).split("\n").filter(function (l) { return /Error/.test(l); })[0];
+  }
+  checkBool("G10.58 require('./metanum.js') then x.format(): " + got, got === "undefined|5.000|1.000G600|2.397G5|1,234,567", true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");

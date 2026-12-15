@@ -3,6 +3,14 @@
 // Code snippets and templates from format-omeganum.js
 // Uses dlsdl's Letter Notation (see README.md)
 
+// MetaNum is a global when both files are loaded with <script>. Under Node it is
+// not: metanum.js only exports it, so x.format() threw "MetaNum is not defined"
+// unless the caller had assigned the global first. Take it from the module
+// system there (metanum.js requires this file lazily, from P.format, so it is
+// already loaded). In a browser this `var` re-declares the existing global.
+var MetaNum = (typeof MetaNum !== 'undefined') ? MetaNum
+    : (typeof require === 'function' ? require('./metanum.js') : undefined)
+
 // Set to 1 to print debug information to console
 let FORMAT_DEBUG = 0
 
