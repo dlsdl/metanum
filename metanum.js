@@ -8691,10 +8691,14 @@
           return args[0].arrow(cNum)(args[1]);
         }
       }
-      // c is an ordinal/huge MetaNum (unrepresentable finite level): the level
-      // diagonalizes past every finite level → approximate with the ω level
-      if (c.array.length > 1 || c.layer > 0) {
-        return Q._ordinalHyperop(args[0], args[1], [0, 1]);
+      // c is past every finite level a double can count (a tower, ordinal rows,
+      // a layer): a{c}b is the ω-level diagonal at c, which arrow() evaluates
+      // for a MetaNum level. The old branch returned a{ω}b here, dropping c
+      // ({10,10,c} came back as 10{10}10, below c itself), and a single-row c
+      // such as 10^^10 fell through to rule 5, where c - 1 = c and b - 1 = b
+      // never reach a base case.
+      if (c.sign === 1 && (c.array.length > 1 || c.layer > 0 || !isFinite(c.toNumber()))) {
+        return args[0].arrow(c)(args[1]);
       }
       // Fall through to recursive computation for non-integer c
     }

@@ -5294,6 +5294,24 @@ console.log("\n=== G10.39 Issue #39: letter notation at k >= 21 ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.56 BEAF(a,b,c) with a level c past 2^53: {10,10,c} = 10{c}10 grows with c
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.56 BEAF with a huge level ===");
+(function () {
+  // A c with ordinal rows returned 10{10}10 whatever c was, and a single-row c
+  // such as 10^^10 did not return at all (rule 5 with c - 1 = c and b - 1 = b).
+  var j10 = MetaNum.arrow(10, 10, 10), k3 = MetaNum(10).expande(3), k4 = MetaNum(10).expande(4);
+  checkBool("G10.56 BEAF(10,10,10{10}10) eq 10{w+1}3", MetaNum.BEAF(10, 10, j10).eq(k3), true);
+  checkBool("G10.56 BEAF(10,10,10{w+1}3) eq 10{w+1}4", MetaNum.BEAF(10, 10, k3).eq(k4), true);
+  checkBool("G10.56 BEAF(10,10,c) > c for c = 10{w+1}3", MetaNum.BEAF(10, 10, k3).gt(k3), true);
+  var tower = MetaNum("F10"), bt = MetaNum.BEAF(10, 10, tower);
+  checkBool("G10.56 BEAF(10,10,10^^10) returns, above 10^^10 and below 10{w+1}3", bt.gt(tower) && bt.lt(k3), true);
+  checkBool("G10.56 BEAF(10,10,10^^10) <= BEAF(10,10,10^^^10)", bt.lte(MetaNum.BEAF(10, 10, MetaNum("G10"))), true);
+  // finite levels are untouched
+  checkBool("G10.56 BEAF(10,10,3) eq 10^^^10", MetaNum.BEAF(10, 10, 3).eq(MetaNum.arrow(10, 3, 10)), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.40 Issue #40: ordinal hyperops with fractional y
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.40 Issue #40: ordinal-level fractional-y evaluation ===");
