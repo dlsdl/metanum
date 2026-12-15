@@ -5202,6 +5202,40 @@ console.log("\n=== G10.46 arrow(k)(h) above maxCols ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.55 pentate_log(): heights between whole numbers, and heights above 100
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.55 pentate_log inverts pent ===");
+(function () {
+  // The last step used x / base where pent() uses base^h, so only whole
+  // heights came back: pent(10, 3.5).pent_log() was 3.316 and the result was
+  // not increasing in x (1.31 -> 1.2089 at height 1.32).  Above height 100 the
+  // loop ran out and returned 100.
+  [10, 2, 3, 2.5].forEach(function (b) {
+    [0.3, 1, 1.5, 2.25, 3, 3.0001, 3.5, 3.999, 4.5, 7.2, 99.5, 100.25, 123.456, 1000.5, 1e6 + 0.5].forEach(function (h) {
+      var got = MetaNum(b).pent(h).pent_log(b).toNumber();
+      checkBool("G10.55 pent_log(pent(" + b + ", " + h + "), " + b + ")", Math.abs(got - h) <= 1e-9 * Math.max(1, h), true);
+    });
+  });
+  var prev = -1, increasing = true;
+  for (var h = 1; h < 6; h += 0.01) {
+    var g = MetaNum(10).pent(h).pent_log().toNumber();
+    if (!(g > prev)) increasing = false;
+    prev = g;
+  }
+  checkBool("G10.55 pent_log is increasing on heights 1..6", increasing, true);
+  // values written as rows: 10^^^(y) with y past 2^53 has height y
+  checkBool("G10.55 pent_log(10^^^(10^^10)) eq 10^^10", MetaNum("GF10").pent_log().eq(MetaNum("F10")), true);
+  checkBool("G10.55 pent_log(pent(10, 10^^10)) eq 10^^10", MetaNum(10).pent(MetaNum("F10")).pent_log().eq(MetaNum("F10")), true);
+  checkBool("G10.55 pent_log(10^^^(1e100)) eq 1e100", MetaNum("GE100").pent_log().eq(MetaNum(1e100)), true);
+  checkArr("G10.55 pent_log(G250)", MetaNum("G250").pent_log(), [[250]]);
+  checkArr("G10.55 pent_log(GGF10)", MetaNum("GGF10").pent_log(), [[10000000000, 8, 0, 1]]);
+  // unchanged: whole heights and a value past pentation
+  checkArr("G10.55 pent_log(G3)", MetaNum("G3").pent_log(), [[3]]);
+  checkBool("G10.55 pent_log(10^^5) = 1 + log10(5)", Math.abs(MetaNum("F5").pent_log().toNumber() - (1 + Math.log10(5))) < 1e-12, true);
+  checkBool("G10.55 pent_log(H(G10)) eq itself", MetaNum("HG10").pent_log().eq(MetaNum("HG10")), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.39 Issue #39: letter notation for k >= 21 arrows
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.39 Issue #39: letter notation at k >= 21 ===");

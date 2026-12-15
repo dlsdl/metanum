@@ -2344,9 +2344,34 @@
     }
     var r = 0;
     for (var i = 0; i < 100; i++) {
+      // A single row names its outermost operations directly, so the loop does
+      // not have to peel them one slog() at a time (it stopped at 100 and
+      // returned 100 for every height above that, and for 10^^^(10^^10)).
+      if (isSimple(base) && x.sign === 1 && x.layer === 0 && x.array.length === 1) {
+        var xr = x.array[0];
+        // a count at hexation or above: 10{4}h -> 10{4}(h-1), which is x itself
+        // at this size
+        if (xr.length > 4) return x.clone();
+        // x = 10^^^(y) with y past 2^53: the height is y
+        if (xr.length === 4) {
+          var inner = xr.slice(0);
+          inner[3]--;
+          return new MetaNum(r).add(MetaNum.fromArray([inner], 1, 0));
+        }
+        // x = (10^^)^c (y): each slog() removes one 10^^.  All but the last few
+        // are taken at once; those few are where the base still matters.
+        if (xr.length === 3 && xr[2] > 8) {
+          r += xr[2] - 8;
+          x = MetaNum.fromArray([[xr[0], xr[1], 8]], 1, 0);
+          continue;
+        }
+      }
       if (x.lte(base)) {
         if (x.lte(1)) return new MetaNum(r);
-        return new MetaNum(r + x.array[0][0] / base.array[0][0]);
+        // What is left is base^f with f in (0, 1]: pentation below height 1 is
+        // base^h, as in pent(), so f = log_base(x).  (x / base is a different
+        // curve: pent(10, 3.5).pent_log() came back as 3.316.)
+        return new MetaNum(r).add(x.logBase(base));
       } else {
         r++;
         x = x.slog(base);
