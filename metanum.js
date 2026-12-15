@@ -1529,6 +1529,10 @@
     if (xInf) return this.clone();
     if (oInf) return makeRaw([[0]], 1, 0);
 
+    // 0 / y = 0. Must come before the saturation branch: with y above
+    // EE_MAX_SAFE_INTEGER that branch takes log10(0), and 0 / F5 came out as
+    // 1E-1 (and 0 mod F5, built on div, went wrong too).
+    if (xZero) return makeRaw([[0]], 1, 0);
     if (isBeyondEEMaxSafe(this) || isBeyondEEMaxSafe(other)) {
       if (this.gt(other)) return this.clone();
       var logDiffHi = this.log10().sub(other.log10());
@@ -1538,7 +1542,6 @@
       return MetaNum.pow(MetaNum.TEN, logDiffHi);
     }
 
-    if (xZero) return makeRaw([[0]], 1, 0);
     if (isSimple(this) && isSimple(other)) {
       var nx = magnitudeOf(this);
       var ny = magnitudeOf(other);
