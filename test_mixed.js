@@ -4169,11 +4169,21 @@ console.log("\n=== G9.5 per-family integer / non-integer height and base matrix 
       if (MetaNum(3).gigoaperionate(v).cmp(gg) !== 0) p.push("edge does not reproduce the target");
       return p;
     } } });
-  // aperioguate: the forward is non-monotone at representation level around b=2.5 (F(2.49)=F(2.51)=c, F(2.4709)>c) => no faithful bracket
-  checkInverseCase({ caseId: "G9.5.f.aperioguate", requirement: "11.1 / spec 5.5.3(1) aperioguate b=2.5: forward representation is non-monotone, so the inverse must fail bounded with NaN (no pseudo value)",
-    operation: "aperioguate", direction: "log", call: function () { return MetaNum(3).aperioguate(2.5).inv_aperioguate(3, INV_DIAG); },
-    expect: { status: ["stagnated", "bracketing-failed", "non-converged", "unrecoverable"], isNaN: true },
-    note: "F(3,2.49)=F(3,2.51)=c but F(3,2.4709)>c: no strict bracket exists at double resolution" });
+  // aperioguate b=2.5: F(2.49) = F(2.51) = c is a representation plateau. This case used to
+  // expect NaN because the forward was non-monotone: from y = 2.4709793798888713 up, F(y) sat
+  // above c for y < 2.5, from a level coefficient a rounding error above a whole number that
+  // _resolveFracLevel kept (see G10.57). Now the forward is monotone there and the inverse
+  // returns the plateau's reproducing edge, as for gigoaperionate above.
+  var ag = MetaNum(3).aperioguate(2.5);
+  checkInverseCase({ caseId: "G9.5.f.aperioguate", requirement: "11.1 / spec 5.3.1(5) representation plateau: inverse returns the reproducing edge (representation-level), never claims 2.5 exactly",
+    operation: "aperioguate", direction: "log", call: function () { return ag.inv_aperioguate(3, INV_DIAG); },
+    expect: { status: ["approximate", "minimal-reproducing", "lower-bound"], representationLevel: true, check: function (r, v) {
+      var p = [], x = v.toNumber();
+      if (!(x >= 2.47 && x <= 2.5)) p.push("edge " + x + " outside the plateau [2.47, 2.5]");
+      if (MetaNum(3).aperioguate(v).cmp(ag) !== 0) p.push("edge does not reproduce the target");
+      if (!MetaNum(3).aperioguate(x - 1e-6).lt(ag)) p.push("value below the edge is not below the target");
+      return p;
+    } } });
   // ceil / floor platform families: the legacy integer representative is returned and must be flagged
   // non-integer height 2.5 in the ω^ω family: the non-integer marker preserves
   // the fraction — itermult c0 = (5.25-2)/8 lands in the segment (inv → 5.25);
@@ -5815,6 +5825,25 @@ console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
     got = "threw: " + String(e.stderr || e.message).split("\n").filter(function (l) { return /Error/.test(l); })[0];
   }
   checkBool("G10.58 require('./metanum.js') then x.format(): " + got, got === "undefined|5.000|1.000G600|2.397G5|1,234,567", true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.57 ordinal levels with a coefficient a rounding error off a whole number
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.57 near-whole ordinal coefficients ===");
+(function () {
+  // epsilonate(x, 2) = x{ω^x}x. For x = 2 + 1 ulp the level is ω²·1.0000000000000007:
+  // _resolveFracLevel skipped the sub-1e-9 fraction but kept it, the fundamental-sequence
+  // steps then took 1 from crumbs like 8.9e-16, and the coefficients ran negative without
+  // end (stack overflow).
+  function run(x) {
+    try { return MetaNum(x).epsilonate(2); } catch (e) { return e.message; }
+  }
+  var at2 = run(2), near = run(2.000000000000001), above = run(2.0000001);
+  checkBool("G10.57 epsilonate(2 + 1 ulp, 2) returns a number", near instanceof MetaNum && !near.isNaN(), true);
+  checkBool("G10.57 epsilonate(2, 2) <= epsilonate(2 + 1 ulp, 2) <= epsilonate(2.0000001, 2)",
+    near instanceof MetaNum && near.gte(at2) && near.lte(above), true);
+  checkBool("G10.57 epsilonate(2 + 1 ulp, 2) within 1e-12 of 4", near instanceof MetaNum && Math.abs(near.toNumber() - 4) < 1e-12, true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────

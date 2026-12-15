@@ -4985,6 +4985,8 @@
       if (fr > 1e-9) {
         r[k] = fl;
         r[k - 1] = (r[k - 1] || 0) + xn * fr;
+      } else {
+        r[k] = fl; // below the cutoff: drop the rounding noise, as for r[0] below
       }
     }
     var c0 = r[0] || 0;
