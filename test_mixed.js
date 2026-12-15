@@ -5866,6 +5866,22 @@ console.log("\n=== G10.59: 0 / y and 0 mod y for huge y ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.60 toBeaf / fromBeaf of an infinite value
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.60: toBeaf of Infinity ===");
+(function () {
+  // toBeaf() wrote "{NaN}" and "-{NaN}", which fromBeaf() read back as NaN
+  checkBool("G10.60 toBeaf Infinity", MetaNum(Infinity).toBeaf(), "Infinity");
+  checkBool("G10.60 toBeaf -Infinity", MetaNum(-Infinity).toBeaf(), "-Infinity");
+  checkBool("G10.60 toBeaf 2 * Infinity", MetaNum(2).mul(Infinity).toBeaf(), "Infinity");
+  checkBool("G10.60 fromBeaf(toBeaf(Infinity))", MetaNum.fromBeaf(MetaNum(Infinity).toBeaf()).eq(Infinity), true);
+  checkBool("G10.60 fromBeaf(toBeaf(-Infinity))", MetaNum.fromBeaf(MetaNum(-Infinity).toBeaf()).eq(-Infinity), true);
+  checkBool("G10.60 toBeaf NaN (unchanged)", MetaNum(NaN).toBeaf(), "NaN");
+  checkBool("G10.60 toBeaf 1e100 (unchanged)", MetaNum(1e100).toBeaf(), "{10,100}");
+  checkBool("G10.60 fromBeaf {Infinity} is NaN (unchanged)", MetaNum.fromBeaf("{Infinity}").isNaN(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");
