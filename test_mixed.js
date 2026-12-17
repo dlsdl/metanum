@@ -5946,6 +5946,22 @@ console.log("\n=== G10.60: toBeaf of Infinity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.61 slog of values between 0 and 1
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.61: slog below 1 ===");
+(function () {
+  // slog(x) for 0 < x < 1 recursed on itself until the stack overflowed
+  function slogOf(x, b) { try { return b === undefined ? MetaNum(x).slog().toNumber() : MetaNum(x).slog(b).toNumber(); } catch (e) { return "threw: " + e.message; } }
+  checkBool("G10.61 slog(0.5) == -0.5", slogOf(0.5), -0.5);
+  checkBool("G10.61 slog(0.25, 2) == -0.75", slogOf(0.25, 2), -0.75);
+  checkBool("G10.61 slog(1e-5) == -0.99999", Math.abs(slogOf(1e-5) + 0.99999) < 1e-12, true);
+  checkBool("G10.61 tetr(10, slog(0.5) + 1) == 10^0.5", Math.abs(MetaNum(10).tetr(slogOf(0.5) + 1).toNumber() - Math.sqrt(10)) < 1e-12, true);
+  checkBool("G10.61 slog(0) == -1", slogOf(0), -1);
+  checkBool("G10.61 slog(1) == 0 (unchanged)", slogOf(1), 0);
+  checkBool("G10.61 slog(1e10) == 2 (unchanged)", slogOf(1e10), 2);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");
