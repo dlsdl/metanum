@@ -5914,6 +5914,49 @@ console.log("\n=== G10.57 near-whole ordinal coefficients ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.62 iteratedlog past the simple range, and iteratedlog(base, times)
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.62: iteratedlog ===");
+(function () {
+  // iteratedlog returned its input unchanged for anything but base 10 with a
+  // simple value and a whole count up to 4. linear_sroot calls it as
+  // iteratedlog(base, times) (break_eternity's order), which was read as a count of 10.
+  function num(f) { try { return f().toNumber(); } catch (e) { return "threw: " + e.message; } }
+  function str(f) { try { return f().toString(); } catch (e) { return "threw: " + e.message; } }
+  checkBool("G10.62 1e50.iteratedlog(1) == 50", num(function () { return MetaNum("1e50").iteratedlog(1); }), 50);
+  checkBool("G10.62 ee20.iteratedlog(2) == 20", num(function () { return MetaNum("ee20").iteratedlog(2); }), 20);
+  checkBool("G10.62 (10^^7).iteratedlog(5) == 10^^2", str(function () { return MetaNum(10).tetr(7).iteratedlog(5); }), MetaNum(10).tetr(2).toString());
+  checkBool("G10.62 (10^^300).iteratedlog(290) == 10^^10", MetaNum(10).tetr(300).iteratedlog(290).eq(MetaNum(10).tetr(10)), true);
+  checkBool("G10.62 1024.iteratedlog(2, 1) == 10", Math.abs(num(function () { return MetaNum(1024).iteratedlog(2, 1); }) - 10) < 1e-12, true);
+  checkBool("G10.62 65536.iteratedlog(2, 2) == 4", Math.abs(num(function () { return MetaNum(65536).iteratedlog(2, 2); }) - 4) < 1e-12, true);
+  checkBool("G10.62 MetaNum.iteratedlog(1e50, 10, 1) == 50", num(function () { return MetaNum.iteratedlog("1e50", 10, 1); }), 50);
+  checkBool("G10.62 (10^^5.3).iteratedlog(10, 2.5) == 10^^2.8",
+    Math.abs(MetaNum(10).tetr(5.3).iteratedlog(10, 2.5).log10().toNumber() - MetaNum(10).tetr(2.8).log10().toNumber()) < 1e-6, true);
+  checkBool("G10.62 linear_sroot(1e100, 2) ~ 56.96", Math.abs(num(function () { return MetaNum("1e100").linear_sroot(2); }) - 56.9612484) < 1e-6, true);
+  checkBool("G10.62 linear_sroot(1e10, 2) ~ 10", Math.abs(num(function () { return MetaNum("1e10").linear_sroot(2); }) - 10) < 1e-9, true);
+  checkBool("G10.62 linear_sroot(ee20, 2) < ee20", MetaNum("ee20").linear_sroot(2).lt("ee20"), true);
+  // A value or count below 1 is stored as its reciprocal, and a negative one has a sign.
+  function near(name, got, want) { checkBool("G10.62 " + name, Math.abs(got - want) < 1e-9 * Math.max(1, Math.abs(want)), true); }
+  near("0.5.iteratedlog(1) == log10(0.5)", num(function () { return MetaNum(0.5).iteratedlog(1); }), Math.log10(0.5));
+  near("0.001.iteratedlog(1) == -3", num(function () { return MetaNum(0.001).iteratedlog(1); }), -3);
+  near("5.iteratedlog(0.5) == 5 / sqrt(10)", num(function () { return MetaNum(5).iteratedlog(0.5); }), 5 / Math.sqrt(10));
+  near("0.5.iteratedlog(0.75) == log10(0.75)", num(function () { return MetaNum(0.5).iteratedlog(0.75); }), Math.log10(0.75));
+  checkBool("G10.62 (-5).iteratedlog(1) is NaN", MetaNum(-5).iteratedlog(1).isNaN(), true);
+  // Bases up to e^(1/e) have fixed points: repeated logs settle on the upper one.
+  var fixed = num(function () { return MetaNum(3).iteratedlog(1.3, 100); });
+  near("3.iteratedlog(1.3, 100) is a fixed point of log base 1.3", Math.log(fixed) / Math.log(1.3), fixed);
+  near("3.iteratedlog(1.3, 101) is the same", num(function () { return MetaNum(3).iteratedlog(1.3, 101); }), fixed);
+  near("3.iteratedlog(1.3, 1e9) is the same", num(function () { return MetaNum(3).iteratedlog(1.3, 1e9); }), fixed);
+  // Counts above 100 take a shortcut; the answer is that of single steps.
+  [[10, 290], [2, 290], [1.3, 297]].forEach(function (c) {
+    var step = MetaNum(10).tetr(300);
+    for (var i = 0; i < c[1]; i++) step = step.logBase(c[0]);
+    checkBool("G10.62 (10^^300).iteratedlog(" + c + ") equals " + c[1] + " single logs", MetaNum(10).tetr(300).iteratedlog(c[0], c[1]).eq(step), true);
+  });
+  checkBool("G10.62 100.iteratedlog(1e6) is NaN (past 0)", MetaNum(100).iteratedlog(1e6).isNaN(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.59: 0 / y and 0 mod y for y above EE_MAX_SAFE_INTEGER
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.59: 0 / y and 0 mod y for huge y ===");
