@@ -6901,8 +6901,24 @@
     return MetaNum.arrow(a, n.sub(2), b);
   };
 
-  function maxAffordableSeries(resourcesAvailable, firstPrice, cost, decreasingSupremum) {
+  function maxAffordableSeries(resourcesAvailable, firstPrice, cost, decreasingSupremum, estimate) {
     if (resourcesAvailable.lt(firstPrice)) return MetaNum.ZERO.clone();
+    // A closed-form estimate, when the caller has one, is checked against cost()
+    // and nudged by one each way for rounding; the search below is the fallback.
+    // (Binary search alone took ~130 cost() calls for 1e40 of resources.)
+    // Past 2^53 consecutive counts are the same double, so none can be checked
+    // against the next: the estimate is the answer there (this returned NaN).
+    var unchecked = MetaNum.NaN.clone();
+    if (estimate !== undefined && !estimate.isNaN() && estimate.isFinite() && estimate.gte(MetaNum.ZERO)) {
+      var e0 = estimate.floor();
+      if (estimate.gte(MetaNum.MAX_SAFE_INTEGER)) return e0;
+      if (estimate.gte(1e15)) unchecked = e0; // costs of neighbours can round alike from here
+      var tries = [e0, e0.sub(MetaNum.ONE), e0.add(MetaNum.ONE)];
+      for (var t = 0; t < tries.length; t++) {
+        var k = tries[t];
+        if (k.gte(MetaNum.ZERO) && cost(k).lte(resourcesAvailable) && cost(k.add(MetaNum.ONE)).gt(resourcesAvailable)) return k;
+      }
+    }
     var low = MetaNum.ZERO.clone();
     var high;
     if (decreasingSupremum === undefined) {
@@ -6927,13 +6943,13 @@
         break;
       }
       var mid = low.add(high).div(2).floor();
-      if (mid.lte(low) || mid.gte(high)) return MetaNum.NaN.clone();
+      if (mid.lte(low) || mid.gte(high)) return unchecked;
       if (cost(mid).lte(resourcesAvailable)) low = mid;
       else high = mid;
     }
-    if (!settled && high.sub(low).gt(MetaNum.ONE)) return MetaNum.NaN.clone();
+    if (!settled && high.sub(low).gt(MetaNum.ONE)) return unchecked;
     if (cost(low).lte(resourcesAvailable) && cost(low.add(MetaNum.ONE)).gt(resourcesAvailable)) return low;
-    return MetaNum.NaN.clone();
+    return unchecked;
   }
 
   Q.affordGeometricSeries = function (resourcesAvailable, priceStart, priceRatio, currentOwned) {
@@ -6949,7 +6965,11 @@
     if (priceRatio.eq(MetaNum.ONE)) return resourcesAvailable.div(firstPrice).floor().max(MetaNum.ZERO);
     var cost = function (n) { return Q.sumGeometricSeries(n, firstPrice, priceRatio); };
     var supremum = priceRatio.lt(MetaNum.ONE) ? firstPrice.div(MetaNum.ONE.sub(priceRatio)) : undefined;
-    return maxAffordableSeries(resourcesAvailable, firstPrice, cost, supremum);
+    // firstPrice·(r^n − 1)/(r − 1) <= resources  ⇔  n <= log_r(resources·(r − 1)/firstPrice + 1),
+    // which is also the bound for r < 1 (both logs negative).
+    var estimate = resourcesAvailable.mul(priceRatio.sub(MetaNum.ONE)).div(firstPrice).add(MetaNum.ONE)
+      .log10().div(priceRatio.log10());
+    return maxAffordableSeries(resourcesAvailable, firstPrice, cost, supremum, estimate);
   };
 
   Q.affordArithmeticSeries = function (resourcesAvailable, priceStart, priceAdd, currentOwned) {
@@ -6964,7 +6984,14 @@
     var firstPrice = priceStart.add(priceAdd.mul(currentOwned));
     if (priceAdd.eq(MetaNum.ZERO)) return resourcesAvailable.div(firstPrice).floor().max(MetaNum.ZERO);
     var cost = function (n) { return Q.sumArithmeticSeries(n, firstPrice, priceAdd); };
-    return maxAffordableSeries(resourcesAvailable, firstPrice, cost);
+    // (a/2)·n^2 + q·n <= resources with a = priceAdd and q = firstPrice − a/2. Of the two
+    // spellings of the root, take the one without a subtraction of close values.
+    var q = firstPrice.sub(priceAdd.div(2));
+    var root = q.mul(q).add(priceAdd.mul(resourcesAvailable).mul(2)).sqrt();
+    var estimate = q.gte(MetaNum.ZERO)
+      ? resourcesAvailable.mul(2).div(q.add(root))
+      : root.sub(q).div(priceAdd);
+    return maxAffordableSeries(resourcesAvailable, firstPrice, cost, undefined, estimate);
   };
 
   Q.sumGeometricSeries = function (numItems, start, ratio, numItemsStart) {
