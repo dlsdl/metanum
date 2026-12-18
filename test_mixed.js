@@ -5911,6 +5911,9 @@ console.log("\n=== G10.57 near-whole ordinal coefficients ===");
   checkBool("G10.57 epsilonate(2, 2) <= epsilonate(2 + 1 ulp, 2) <= epsilonate(2.0000001, 2)",
     near instanceof MetaNum && near.gte(at2) && near.lte(above), true);
   checkBool("G10.57 epsilonate(2 + 1 ulp, 2) within 1e-12 of 4", near instanceof MetaNum && Math.abs(near.toNumber() - 4) < 1e-12, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.59: 0 / y and 0 mod y for y above EE_MAX_SAFE_INTEGER
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.59: 0 / y and 0 mod y for huge y ===");
