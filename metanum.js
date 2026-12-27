@@ -7012,17 +7012,16 @@
   Q.fromBigInt = function (input) {
     if (typeof BigInt === "undefined") throw Error(metaNumError + "BigInt is not supported in current environment");
     if (typeof input === "bigint") {
-      if (input >= BigInt(0) && input <= BigInt(MAX_SAFE_INTEGER)) {
-        return new MetaNum(Number(input));
-      }
-      var inputStr = input.toString();
+      var negative = input < BigInt(0);
+      var inputStr = (negative ? -input : input).toString();
       var inputLen = inputStr.length;
       if (inputLen <= LONG_STRING_MIN_LENGTH) {
-        return new MetaNum(Number(inputStr));
+        return new MetaNum(Number(input));
       }
+      // log10LongString() counts every digit; the value is 10^that
       var x = new MetaNum();
-      x.array = [[inputLen - 1 + log10LongString(inputStr)]];
-      x.sign = 1;
+      x.array = [[log10LongString(inputStr), 1]];
+      x.sign = negative ? -1 : 1;
       x.layer = 0;
       return x.normalize();
     } else {
@@ -9009,6 +9008,8 @@
         temp = Q.fromArray(input, input2, input3);
       } else if (typeof input === "object") {
         temp = Q.fromObject(input);
+      } else if (typeof input === "bigint") {
+        temp = Q.fromBigInt(input); // Number(input) is Infinity past 1.8e308
       } else {
         publicInput = true;
         temp = objectCreate();
