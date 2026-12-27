@@ -2142,23 +2142,72 @@
     return new MetaNum(x).iteratedexp(y, payload);
   };
 
-  P.iteratedlog = function (other) {
+  // x.iteratedlog(times): `times` logs base 10. x.iteratedlog(base, times): logs base
+  // `base`, the order break_eternity and OmegaNum use (and linear_sroot below).
+  P.iteratedlog = function (other, times) {
     var x = this.clone();
+    var base = MetaNum.TEN;
+    if (times !== undefined) {
+      base = new MetaNum(other);
+      other = times;
+    }
     other = new MetaNum(other);
     if (other.sign === -1 || other.sign === -2) return MetaNum.POSITIVE_INFINITY.clone();
     if (other.eq(MetaNum.ZERO)) return x.clone();
-    if (isSimple(x) && isSimple(other) && Number.isInteger(other.array[0][0]) && other.array[0][0] <= 4) {
-      var iv = x.array[0][0];
+    if (x.isNaN() || other.isNaN() || base.isNaN()) return MetaNum.NaN.clone();
+    var ten = base.eq(MetaNum.TEN);
+    // Signs matter here: a value below 1 stores its reciprocal, so 0.5 read r0 = 2
+    // (iteratedlog(0.5, 1) was +0.301), and a count of 0.5 ran as 2.
+    if (ten && (x.sign === 1 || x.sign === 2) && isSimple(x) &&
+        other.sign === 1 && isSimple(other) && Number.isInteger(other.array[0][0]) && other.array[0][0] <= 4) {
+      var iv = magnitudeOf(x);
       var ic = other.array[0][0];
-      if (ic <= 0) return x.clone();
       var r = iv;
       for (var i = 0; i < ic; i++) r = Math.log10(r);
       return new MetaNum(r);
     }
+    // Any other value or count: whole logs one at a time, then the fractional rest by
+    // the height rule base^^(slog(x) - rest). This used to return x unchanged, so
+    // MetaNum("1e50").iteratedlog(1) was 1e50, not 50.
+    var whole = other.floor();
+    var rest = other.sub(whole);
+    if (whole.gt(100) && x.sign === 1 && base.sign === 1 && base.lt(new MetaNum([[10, 2]]))) {
+      // Too many to unwind singly. While at least 4 E's remain, a log to any base
+      // below 10^10^10 only removes one: log_b(10^10^y) = 10^(10^y - log10(log10 b)),
+      // which is 10^10^y itself at that size.
+      if (x.layer === 0 && x.array.length === 1 && x.array[0].length === 2) {
+        var drop = Math.min(whole.toNumber(), x.array[0][1] - 4);
+        if (drop > 0) {
+          x.array[0][1] -= drop;
+          whole = whole.sub(drop);
+        }
+      } else if (!isNumeric(x)) {
+        return MetaNum.TEN.tetr(x.slog().sub(other)); // 10^^2^53 and above
+      }
+    }
+    // What is left ends quickly: above base e^(1/e) the logs run below 0 and stop at
+    // NaN, below it they settle on the base's upper fixed point. The cap is for bases
+    // next to e^(1/e), where the steps shrink very slowly.
+    var count = Math.min(whole.toNumber(), 100000);
+    for (var k = 0; k < count && !x.isNaN(); k++) {
+      var next = ten ? x.log10() : x.logBase(base);
+      if (next.eq(x)) break;
+      x = next;
+    }
+    if (rest.gt(MetaNum.ZERO) && !x.isNaN()) {
+      // 0 <= x < 1 is slog x - 1 in every base; below 0, one step further down.
+      var height = (x.sign === -1 || x.sign === -2 ? base.pow(x).sub(2)
+        : x.lt(MetaNum.ONE) ? x.sub(MetaNum.ONE) : x.slog(base)).sub(rest);
+      // base^^h for h in [-2, 0) is one or two logs of a height tetr() defines.
+      var up = height.gte(MetaNum.ZERO) ? 0 : height.gte(-1) ? 1 : height.gte(-2) ? 2 : NaN;
+      if (up !== up) return MetaNum.NaN.clone();
+      x = base.tetr(height.add(up));
+      for (; up > 0; up--) x = x.logBase(base);
+    }
     return x;
   };
-  Q.iteratedlog = function (x, y) {
-    return new MetaNum(x).iteratedlog(y);
+  Q.iteratedlog = function (x, y, z) {
+    return z === undefined ? new MetaNum(x).iteratedlog(y) : new MetaNum(x).iteratedlog(y, z);
   };
 
   P.layeradd = function (other, base) {
