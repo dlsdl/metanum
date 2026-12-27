@@ -246,6 +246,13 @@
     if (principal === undefined) principal = true;
     var w;
     if (!Number.isFinite(z)) return z;
+    // Next to -1/e the two branches meet at -1 and the steps below become 0/0: use the
+    // series in p = sqrt(2(ez + 1)), whose next term is under 1e-16 here.
+    var p = 2 * (Math.E * z + 1);
+    if (p < 1e-8) {
+      p = Math.sqrt(Math.max(p, 0)) * (principal ? 1 : -1);
+      return -1 + p - p * p / 3 + 11 * p * p * p / 72;
+    }
     if (principal) {
       if (z === 0) return z;
       if (z === 1) return OMEGA;
@@ -1946,7 +1953,10 @@
     if (principal === undefined) principal = true;
     if (this.isNaN()) return MetaNum.NaN.clone();
     if (this.isInfinite()) return this.clone();
-    if (this.lt(-0.3678794411710499)) return MetaNum.NaN.clone();
+    if (this.lt(-0.36787944117144233)) return MetaNum.NaN.clone(); // -1/e
+    // W(x) = x - x^2 + ...: x itself below 1e-16. The iteration for values past plain
+    // doubles starts from ln(x) and does not converge there.
+    if (principal && this.abs().lt(1e-16)) return this.clone();
     
     // Handle large values with threshold checks (like OmegaNum)
     if (principal) {
@@ -1960,7 +1970,8 @@
       if (this.gt(MetaNum.E_MAX_SAFE_INTEGER)) return d_lambertw(this, tol, principal);
       if (isNumeric(this)) {
         try {
-          return new MetaNum(f_lambertw(magnitudeOf(this), tol, principal));
+          var z = magnitudeOf(this);
+          return new MetaNum(f_lambertw(this.sign < 0 ? -z : z, tol, principal));
         } catch (e) {
           return MetaNum.NaN.clone();
         }

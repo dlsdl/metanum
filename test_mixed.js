@@ -5792,6 +5792,29 @@ console.log("\n=== G10.45: rec() and div() on EE / F / G levels ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.66: lambertw of negative and tiny values
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.66: lambertw of negative and tiny values ===");
+(function () {
+  // The main branch dropped the sign (lambertw(-0.3) was W(0.3)) and threw for most
+  // values below 1e-16.
+  function W(x) { try { return MetaNum(x).lambertw(); } catch (e) { return MetaNum.NaN; } }
+  [-0.36, -0.3, -0.1, -0.01, -1e-5, -1e-12].forEach(function (x) {
+    var w = W(x).toNumber();
+    checkBool("G10.66 w e^w == " + x, Math.abs(w * Math.exp(w) / x - 1) < 1e-9, true);
+    checkBool("G10.66 lambertw(" + x + ") is on the main branch", w > -1 && w < 0, true);
+  });
+  ["1e-17", "7e-17", "1e-30", "1e-300", "1e-400"].forEach(function (x) {
+    checkBool("G10.66 lambertw(" + x + ") == " + x, W(MetaNum(x)).eq(MetaNum(x)), true);
+    checkBool("G10.66 lambertw(-" + x + ") == -" + x, W(MetaNum(x).neg()).eq(MetaNum(x).neg()), true);
+  });
+  checkBool("G10.66 lambertw(-1/e) ~ -1", Math.abs(W(-1 / Math.E).toNumber() + 1) < 1e-6, true);
+  checkBool("G10.66 lambertw(-0.4) is NaN", MetaNum(-0.4).lambertw().isNaN(), true);
+  checkBool("G10.66 the other branch is unchanged", Math.abs(MetaNum(-0.3).lambertw(undefined, false).toNumber() + 1.7813370234216277) < 1e-9, true);
+  checkBool("G10.66 lambertw(1) is unchanged", Math.abs(W(1).toNumber() - 0.5671432904097838) < 1e-12, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.44: floor / ceil / round on negative and sub-unit values
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.44: floor / ceil / round sign and sub-unit semantics ===");
