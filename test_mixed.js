@@ -5758,6 +5758,33 @@ console.log("\n=== G10.46: sub-unit + sub-unit addition ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.68: format() of values below 1e-16
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.68: format() of values below 1e-16 ===");
+(function () {
+  // The mantissa of the reciprocal was printed: 2e-20 as 5.000E-19. Exact powers of ten
+  // were right. From 10^-(10^21) the exponent lost its digits: 10^-(1.5e50) was "1E-1".
+  [[2e-20, "2.000E-20"], [1.5e-17, "1.500E-17"], [1e-20, "1.000E-20"], ["1.5e-400", "1.500E-400"], [-2e-20, "-2.000E-20"],
+   [9.99999e-20, "1.000E-19"], [9.99999e-5, "1.000E-4"], [0.00012345, "1.235E-4"], [2e-16, "2.000E-16"], [1e-300, "1.000E-300"],
+   ["1/F500", "E-1.000F499"], ["1/EE400", "E-1.000E400"], ["1/E1.5E400", "E-1.500E400"]].forEach(function (c) {
+    checkFormat("G10.68 " + c[0], c[0], c[1]);
+  });
+  checkFormat("G10.68 10^-(1.5e50)", MetaNum(10).pow(1.5e50).rec(), "E-1.500E50");
+  checkFormat("G10.68 -10^-(10^100)", MetaNum(10).pow(1e100).rec().neg(), "-E-1.000E100");
+  // Every mantissa and exponent against the value itself, over 1e-900 .. 1e-4
+  var worst = 0;
+  for (var i = 0; i < 2000; i++) {
+    var lg = -4 - 0.4481 * i;
+    var m = /^(\d\.\d+)E-(\d+)$/.exec(format(MetaNum(10).pow(lg)));
+    worst = Math.max(worst, m ? Math.abs(Math.log10(Number(m[1])) - Number(m[2]) - lg) : 99);
+  }
+  checkBool("G10.68 2000 displays are within half a digit of the value (" + worst.toExponential(1) + ")", worst < 2.3e-4, true);
+  // Large exponents print without decimals, so compare the exponent only
+  checkFormat("G10.68 2^-100000 = 1.0010e-30103", MetaNum(2).pow(-100000), "1E-30,103");
+  checkFormat("G10.68 10^-1000000", MetaNum(10).pow(-1000000), "1E-1,000,000");
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.45: rec() and div() on EE / F / G levels (reciprocal sign toggle)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.45: rec() and div() on EE / F / G levels ===");
