@@ -5970,6 +5970,32 @@ console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.67: comparisons with a tolerance
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.67: comparisons with a tolerance ===");
+(function () {
+  // eq_tolerance looked only at the first stored number, without its E levels or
+  // whether it is a reciprocal: 1e20 "equalled" 20, and 0.5 "equalled" 2.
+  function eqt(a, b, t) { return MetaNum(a).eq_tolerance(MetaNum(b), t); }
+  [["1e20", 20], [0.5, 2], ["1e-20", "1e20"], ["1e20", "ee20"], ["F5", "F6"], ["F100", "G100"], [1, -1], [1, 1.001],
+   [Infinity, 5], [Infinity, -Infinity], [NaN, NaN]].forEach(function (p) {
+    checkBool("G10.67 " + p[0] + " is not " + p[1], eqt(p[0], p[1]) || eqt(p[1], p[0]), false);
+  });
+  [[1, 1 + 1e-9], [1 - 1e-9, 1 + 1e-9], [-3, -3 - 1e-9], [0, 0], [0.1, 0.1 + 1e-10], [1e-10, 1e-10 * (1 + 1e-9)], [Infinity, Infinity],
+   ["F5", "F5"], ["1e1000", MetaNum(10).pow(1000 + 1e-6)]].forEach(function (p) {
+    checkBool("G10.67 " + p[0] + " ~ " + p[1], eqt(p[0], p[1]) && eqt(p[1], p[0]), true);
+  });
+  // The same size on either side of the switch to E-form (2^53) and to EE-form (10^2^53)
+  checkBool("G10.67 9007199254740000 ~ 9007199254750000", eqt(9007199254740000, 9007199254750000), true);
+  checkBool("G10.67 1/9007199254740000 ~ 1/9007199254750000", eqt(MetaNum(9007199254740000).rec(), MetaNum(9007199254750000).rec()), true);
+  checkBool("G10.67 10^9007199254740000 ~ 10^9007199254750000", eqt(MetaNum(10).pow(9007199254740000), MetaNum(10).pow(9007199254750000)), true);
+  checkBool("G10.67 cmp_tolerance(1e1000, 1000) == 1", MetaNum("1e1000").cmp_tolerance(1000), 1);
+  checkBool("G10.67 F5 > F4", MetaNum("F5").gt_tolerance("F4"), true);
+  checkBool("G10.67 0.1 < 10", MetaNum(0.1).lt_tolerance(10), true);
+  checkBool("G10.67 README example", eqt(10, 10.0001, 1e-3), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.58: x.format() under Node without a global MetaNum
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.58: format() under Node without a global MetaNum ===");

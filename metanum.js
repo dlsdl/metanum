@@ -844,15 +844,34 @@
   };
 
   P.equalsTo_tolerance = P.equal_tolerance = P.eq_tolerance = function (other, tolerance) {
+    var a, b;
     if (!(other instanceof MetaNum)) other = new MetaNum(other);
     if (tolerance == null) tolerance = 1e-7;
-    if (this.isNaN() || other.isNaN() || this.isFinite() != other.isFinite()) return false;
-    if (toNormalizedSign(this.sign) !== toNormalizedSign(other.sign)) return false;
-    if (this.layer !== other.layer) return false;
-    var a, b, tR = this.array.length, oR = other.array.length;
+    if (this.isNaN() || other.isNaN()) return false;
+    if (this.eq(other)) return true;
+    if (!this.isFinite() || !other.isFinite()) return false;
+    // Signs 2 / -2 store the reciprocal, so 0.5 and 2 have the same array.
+    if (isNumeric(this) && isNumeric(other)) {
+      a = magnitudeOf(this) * (this.sign < 0 ? -1 : 1);
+      b = magnitudeOf(other) * (other.sign < 0 ? -1 : 1);
+      return Math.abs(a - b) <= tolerance * Math.max(Math.abs(a), Math.abs(b));
+    }
+    if (this.sign !== other.sign || this.layer !== other.layer) return false;
+    var tR = this.array.length, oR = other.array.length;
     if (tR <= 1 && oR <= 1) {
-      a = this.array[0] ? this.array[0][0] || 0 : 0;
-      b = other.array[0] ? other.array[0][0] || 0 : 0;
+      // 10^...^a: the levels have to agree, and then the tops are compared. One E
+      // more or less is the same size only where the lower top is 10^(the higher top).
+      var ra = this.array[0], rb = other.array[0];
+      for (var j = Math.max(ra.length, rb.length) - 1; j >= 2; j--) {
+        if ((ra[j] || 0) !== (rb[j] || 0)) return false;
+      }
+      a = ra[0];
+      b = rb[0];
+      var levels = (ra[1] || 0) - (rb[1] || 0);
+      if (levels === 1) a = Math.pow(10, a);
+      else if (levels === -1) b = Math.pow(10, b);
+      else if (levels !== 0) return false;
+      if (!isFinite(a) || !isFinite(b)) return false;
       return Math.abs(a - b) <= tolerance * Math.max(Math.abs(a), Math.abs(b));
     }
     if (Math.abs(tR - oR) > 1) return false;
