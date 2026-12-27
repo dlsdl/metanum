@@ -5889,6 +5889,19 @@ console.log("\n=== G11: arithmetic, saturation & allocation fast paths ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.69: format() of arrow levels in the billions
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.69: format() of arrow levels in the billions ===");
+(function () {
+  // The display climbed one arrow level at a time: 10{10^10}10 took 10 seconds.
+  var t0 = Date.now();
+  checkFormat("G10.69 10{10^10}10", MetaNum(10).aperiote(1e10), "2.000Aa10,000,000,000");
+  checkFormat("G10.69 10{10^15}10", MetaNum(10).aperiote(1e15), "2.000Aa1,000,000,000,000,000");
+  checkFormat("G10.69 10{50}10 (unchanged)", MetaNum(10).aperiote(50), "2.000Aa50");
+  checkBool("G10.69 takes less than a second", Date.now() - t0 < 1000, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.47 follow-up to #43: iteraperiate must not decrease past 2^53
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===");

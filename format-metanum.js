@@ -547,7 +547,9 @@ function aaDiagonalPair(pol) {
         let n = pol.arrows
         let s = Math.log10(Math.max(t - 1, 1))
         for (let level = 1; level < n + 2; level++) {
-            s = (s >= 9.999999999) ? 2 : 1 + Math.log10(s)
+            let next = (s >= 9.999999999) ? 2 : 1 + Math.log10(s)
+            if (next === s) break // settled (after about 45 steps); n can be 10^15
+            s = next
         }
         let mant = s < 2 ? 1 + s : s
         return { mant: Math.min(mant, 10), beta: n + 1 }
