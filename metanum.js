@@ -2234,7 +2234,10 @@
     if (x.sign === -1 || x.sign === -2 || base.sign === -1 || base.sign === -2) return MetaNum.NaN.clone();
     if (x.eq(MetaNum.ONE)) return MetaNum.ZERO.clone();
     if (x.eq(base)) return MetaNum.ONE.clone();
-    if (x.lt(MetaNum.ONE)) return MetaNum.fromNumber(-1).add(x.slog(base));
+    // Below 1: slog(x) = slog(base^x) - 1, and for a base above 1, base^x lies in
+    // (1, base], where slog is log_base, so slog(x) = x - 1. Recursing on x itself
+    // never terminated (stack overflow for every x in (0, 1), any base).
+    if (x.lt(MetaNum.ONE)) return base.gt(MetaNum.ONE) ? x.sub(MetaNum.ONE) : MetaNum.NaN.clone();
     var m = x.max(base);
     if (m.gt(hyperLevel(3, MAX_SAFE_INTEGER))) {
       if (x.gt(base)) return x.clone();
