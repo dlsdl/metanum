@@ -5701,6 +5701,28 @@ console.log("\n=== G10.47: huge * (1/huge) cancellation ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.65: fromBigInt past 17 digits
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.65: fromBigInt past 17 digits ===");
+(function () {
+  // The digit count was added twice and the E level was missing: fromBigInt(10n ** 100n),
+  // the README's example, was 200, and negative values were NaN.
+  var ten = BigInt(10);
+  function pow10(n) { return BigInt("1" + "0".repeat(n)); }
+  function rel(name, got, want) { checkBool("G10.65 " + name, Math.abs(got / want - 1) < 1e-12, true); }
+  [17, 18, 20, 100, 308, 309, 400, 5000].forEach(function (n) {
+    rel("fromBigInt(10^" + n + ")", MetaNum.fromBigInt(pow10(n)).log10().toNumber(), n);
+    rel("fromBigInt(-10^" + n + ")", MetaNum.fromBigInt(-pow10(n)).neg().log10().toNumber(), n);
+    rel("MetaNum(10^" + n + ")", MetaNum(pow10(n)).log10().toNumber(), n);
+  });
+  rel("123456789012345678901234567890", MetaNum.fromBigInt(BigInt("123456789012345678901234567890")).toNumber(), 1.2345678901234568e29);
+  checkBool("G10.65 increasing in the digit count", MetaNum.fromBigInt(pow10(17)).lt(MetaNum.fromBigInt(pow10(17) * ten)), true);
+  checkBool("G10.65 small values are exact", [0, 1, -7, 9007199254740991].every(function (v) {
+    return MetaNum.fromBigInt(BigInt(v)).eq(v) && MetaNum(BigInt(v)).eq(v);
+  }), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.46: sub-unit + sub-unit addition (1/A + 1/B = (A+B)/(A*B))
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.46: sub-unit + sub-unit addition ===");
