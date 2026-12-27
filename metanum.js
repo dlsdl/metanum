@@ -6719,6 +6719,10 @@
 
   P.toJSON = function () {
     if (MetaNum.serializeMode === 0) {
+      // JSON has no NaN or Infinity: JSON.stringify writes both as null, which
+      // reads back as 0. Write them as strings.
+      if (this.isNaN()) return { sign: 1, array: [["NaN"]], layer: 0 };
+      if (this.isInfinite()) return { sign: this.sign < 0 ? -1 : 1, array: [["Infinity"]], layer: 0 };
       return {
         sign: this.sign,
         array: deepCloneArray(this.array),
@@ -6869,6 +6873,14 @@
     if (Array.isArray(input)) return MetaNum.fromArray(input);
     if (input instanceof MetaNum) return new MetaNum(input);
     if (!(input.array instanceof Array)) throw Error(invalidArgument + "Expected that property 'array' exists");
+    // Non-finite values as toJSON() writes them
+    if (input.array.length === 1 && input.array[0] instanceof Array && input.array[0].length === 1) {
+      var only = input.array[0][0];
+      if (only === "NaN") return MetaNum.NaN.clone();
+      if (only === "Infinity") {
+        return (input.sign < 0 ? MetaNum.NEGATIVE_INFINITY : MetaNum.POSITIVE_INFINITY).clone();
+      }
+    }
     var x = new MetaNum();
     x.array = deepCloneArray(input.array);
     x.sign = typeof input.sign === "number" ?
