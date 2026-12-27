@@ -5886,6 +5886,41 @@ console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===")
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.63 affordGeometricSeries / affordArithmeticSeries with large resources
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.63: affordGeometricSeries ===");
+(function () {
+  // The binary search started from 0 and ran out of range for large answers
+  // (e1e6 resources gave NaN); it now starts from the closed-form estimate.
+  function afford(r, p, k, own) { try { return MetaNum.affordGeometricSeries(r, p, k, own); } catch (e) { return MetaNum.NaN; } }
+  function exact(r, p, k, own, n) {
+    var cost = function (m) { return MetaNum.sumGeometricSeries(m, MetaNum(p).mul(MetaNum(k).pow(own)), k); };
+    return cost(n).lte(r) && cost(n + 1).gt(r);
+  }
+  var cases = [["e1e6", 100, 1.15, 0], ["1e300", 10, 1.5, 0], ["1e80", 1e10, 1.5, 120], [1e10, 100, 1.15, 0], [599, 100, 7, 0]];
+  for (var i = 0; i < cases.length; i++) {
+    var c = cases[i], n = afford(c[0], c[1], c[2], c[3]).toNumber();
+    checkBool("G10.63 afford" + JSON.stringify(c) + " = " + n + " is the largest affordable count", Number.isInteger(n) && exact(c[0], c[1], c[2], c[3], n), true);
+  }
+  checkBool("G10.63 afford(e1e6, 100, 1.15, 0) == 16475004", afford("e1e6", 100, 1.15, 0).toNumber(), 16475004);
+  checkBool("G10.63 afford(50, 100, 1.15, 0) == 0 (unchanged)", afford(50, 100, 1.15, 0).toNumber(), 0);
+  // Counts past 2^53 cannot be checked one item at a time; the closed form is the answer (was NaN).
+  function rel(name, got, want) { got = got.log10().toNumber(); checkBool("G10.63 " + name, Math.abs(got - want) < 1e-9, true); }
+  rel("afford(e1e16, 10, 1.15, 0) ~ 1.6475e17", afford("e1e16", 10, 1.15, 0), Math.log10(1e16 / Math.log10(1.15)));
+  function affordA(r, p, a, own) { try { return MetaNum.affordArithmeticSeries(r, p, a, own); } catch (e) { return MetaNum.NaN; } }
+  rel("affordArithmeticSeries(1e40, 1, 2, 0) = 1e20", affordA("1e40", 1, 2, 0), 20);
+  rel("affordArithmeticSeries(1e32, 10, 2, 0) ~ 1e16", affordA(1e32, 10, 2, 0), 16);
+  rel("affordArithmeticSeries(1e500, 10, 7, 5) ~ sqrt(2e500/7)", affordA("1e500", 10, 7, 5), (500 + Math.log10(2 / 7)) / 2);
+  // Exact costs: 2 items from the 15th on cost 198 + 205 = 403.
+  checkBool("G10.63 affordArithmeticSeries(403, 100, 7, 14) == 2", affordA(403, 100, 7, 14).toNumber(), 2);
+  checkBool("G10.63 affordArithmeticSeries(402, 100, 7, 14) == 1", affordA(402, 100, 7, 14).toNumber(), 1);
+  checkBool("G10.63 affordArithmeticSeries(1e12, 1, 1000, 0) is the largest affordable count", (function () {
+    var n = affordA(1e12, 1, 1000, 0).toNumber(), cost = function (m) { return m + 500 * m * (m - 1); };
+    return cost(n) <= 1e12 && cost(n + 1) > 1e12;
+  })(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.50: one spelling for sub-unit values whose reciprocal is past 2^53
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
