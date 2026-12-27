@@ -5657,6 +5657,24 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.64: NaN and Infinity through JSON
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.64: NaN and Infinity through JSON ===");
+(function () {
+  // JSON.stringify turned the stored NaN / Infinity into null, which was read as 0.
+  function viaText(v) { return MetaNum.fromJSON(JSON.stringify(v)); }
+  checkBool("G10.64 Infinity", viaText(MetaNum(Infinity)).eq(MetaNum.POSITIVE_INFINITY), true);
+  checkBool("G10.64 -Infinity", viaText(MetaNum(-Infinity)).eq(MetaNum.NEGATIVE_INFINITY), true);
+  checkBool("G10.64 NaN", viaText(MetaNum.NaN).isNaN(), true);
+  checkBool("G10.64 a save object read with the constructor",
+    MetaNum(JSON.parse(JSON.stringify({ a: MetaNum(-Infinity) })).a).eq(MetaNum.NEGATIVE_INFINITY), true);
+  checkBool("G10.64 new MetaNum(JSON text)", MetaNum(JSON.stringify(MetaNum(Infinity))).eq(MetaNum.POSITIVE_INFINITY), true);
+  checkBool("G10.64 toJSON() objects read back without the text step", MetaNum.fromJSON(MetaNum(Infinity).toJSON()).eq(MetaNum.POSITIVE_INFINITY), true);
+  checkBool("G10.64 finite values are written as before", JSON.stringify(MetaNum(-0.5)), '{"sign":-2,"array":[[2]],"layer":0}');
+  checkBool("G10.64 a null from an older save still reads as 0", MetaNum.fromJSON('{"sign":1,"array":[[null]],"layer":0}').eq(0), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.49: K04 — base 1 collapses to 1 for high finite arrow and aperiote
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.49: K04 base-1 arrow and aperiote collapse ===");
