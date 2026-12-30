@@ -1899,23 +1899,41 @@
     if (other.eq(MetaNum.ZERO)) return MetaNum.ZERO.clone();
     if (this.sign === -1 || this.sign === -2) return this.abs().mod(other.abs()).neg();
     if (other.sign === -1 || other.sign === -2) return this.mod(other.abs());
-    // Handle exponential format: mod(10^m, n) using modular exponentiation
-    if (this.layer === 0 && this.array.length === 1 && this.array[0].length > 1 && isNumeric(other)) {
+    if (this.isInfinite()) return MetaNum.NaN.clone();
+    if (this.lt(other)) return this.clone();
+    // 10^m mod n for whole m and n, by modular exponentiation. A product of two
+    // residues passes 2^53 once n is above about 9.4e7, so those use BigInt.
+    var plainDivisor = other.sign === 1 && isNumeric(other) ? other.array[0][0] : NaN;
+    if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 2 && this.array[0][1] === 1) {
       var exp = this.array[0][0];
-      var modVal = other.array[0][0];
-      if (Number.isInteger(exp) && Number.isInteger(modVal) && modVal > 0) {
-        var result = 1;
-        var base = 10 % modVal;
-        var e = exp;
-        while (e > 0) {
+      if (Number.isInteger(exp) && Number.isInteger(plainDivisor)) {
+        var big = plainDivisor > 94906265 && typeof BigInt === "function";
+        var modVal = big ? BigInt(plainDivisor) : plainDivisor;
+        var result = big ? BigInt(1) : 1;
+        var base = big ? BigInt(10) % modVal : 10 % modVal;
+        for (var e = exp; e > 0; e = Math.floor(e / 2)) {
           if (e % 2 === 1) result = (result * base) % modVal;
-          e = Math.floor(e / 2);
           base = (base * base) % modVal;
         }
-        return new MetaNum(result);
+        return new MetaNum(Number(result));
       }
     }
-    return this.sub(this.div(other).floor().mul(other));
+    // Both within the double range: the IEEE remainder is exact and below the
+    // divisor. x − ⌊x/y⌋·y is neither (3 mod 0.00001 was −4.4e-16).
+    var remainder = this.toNumber() % other.toNumber();
+    if (isFinite(remainder)) {
+      // below 1 the reciprocal is stored, which is what comparisons expect
+      if (remainder > 0 && remainder < 1) {
+        var inverse = new MetaNum(1 / remainder);
+        inverse.sign = 2;
+        return inverse;
+      }
+      return new MetaNum(remainder);
+    }
+    // Past 2^53 the quotient has no unit digit, so the remainder has none either.
+    var quotient = this.div(other);
+    if (quotient.gt(MetaNum.MAX_SAFE_INTEGER)) return makeRaw([[0]], 1, 0);
+    return this.sub(quotient.floor().mul(other));
   };
   Q.modular = Q.mod = function (x, y) {
     return new MetaNum(x).mod(y);

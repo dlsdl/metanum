@@ -5070,6 +5070,29 @@ console.log("\n=== G10.49 2{k}2 = 4 ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.75: mod() of large dividends and small divisors
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.75: mod() of large dividends and small divisors ===");
+(function () {
+  checkBool("G10.75 1e25 mod 10000000019", MetaNum("1e25").mod(10000000019).toNumber(), 36100000);
+  checkBool("G10.75 1e25 mod 7", MetaNum("1e25").mod(7).toNumber(), Number(BigInt("10000000000000000000000000") % BigInt(7)));
+  checkBool("G10.75 1e400 mod 9007199254740881", MetaNum("1e400").mod(9007199254740881).toNumber(),
+    Number(BigInt("1" + "0".repeat(400)) % BigInt(9007199254740881)));
+  checkBool("G10.75 3 mod 0.00001 is not negative", MetaNum(3).mod(0.00001).gte(0) && MetaNum(3).mod(0.00001).lt(0.00001), true);
+  checkBool("G10.75 5.5 mod 0.5", MetaNum(5.5).mod(0.5).toNumber(), 0);
+  checkBool("G10.75 9007199254740991 mod 1.5", MetaNum(9007199254740991).mod(1.5).toNumber(), 9007199254740991 % 1.5);
+  checkBool("G10.75 F5 mod 7 is below 7", MetaNum("F5").mod(7).lt(7), true);
+  checkBool("G10.75 1/F5 mod 2 is 1/F5", MetaNum("F5").rec().mod(2).eq(MetaNum("F5").rec()), true);
+  checkBool("G10.75 1e10 mod 1e-20 is below 1e-20", MetaNum(1e10).mod(1e-20).lt(1e-20), true);
+  var over = 0;
+  for (var e = 16; e < 40; e += 0.37) [2147.77, 3, 0.7, 1e12 + 0.5].forEach(function (d) {
+    var r = MetaNum(10).pow(e).mod(d);
+    if (r.lt(0) || r.gte(d)) over++;
+  });
+  checkBool("G10.75 a remainder is in [0, divisor)", over, 0);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.52 normalize(): a fractional base below an empty level ("F5507.164")
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.52 normalize: fractional base below an empty level ===");
