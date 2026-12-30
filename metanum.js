@@ -7350,6 +7350,19 @@
       return negateIt ? marked.neg() : marked;
     }
 
+    // break_eternity's "(e^N)x": N times 10^ on x
+    var repeated = s.match(/^\(e\^(\d+)\)(.+)$/i);
+    if (repeated) {
+      var wrapped = readInner(repeated[2]), times = Number(repeated[1]);
+      if (wrapped.isNaN() || !(times <= MAX_SAFE_INTEGER)) return MetaNum.NaN.clone();
+      for (; times > 0 && (!(wrapped.sign === 1) || isNumeric(wrapped)); times--) wrapped = MetaNum.TEN.pow(wrapped);
+      if (times > 0 && wrapped.layer === 0 && wrapped.array.length === 1) {
+        wrapped.array[0][1] = (wrapped.array[0][1] || 0) + times;
+        wrapped = wrapped.normalize();
+      }
+      return negateIt ? wrapped.neg() : wrapped;
+    }
+
     // "! [10,8] [1,2]": the layer symbol toString() puts before array notation
     var symbolRows = s.match(/^([!@#\$%&~<>?])\s+(\[.*)$/);
     if (symbolRows) {
@@ -7835,7 +7848,7 @@
             cCount = parseInt(chainTokM[1], 10);
             // Levels beyond maxCols are fine: normalize converts the r0
             // overflow into finite-level ordinal rows [count, level]
-            if (cLevel < 1 || cLevel > 99) { chainOk = false; break; }
+            if (cLevel < 1 || cLevel > MAX_SAFE_INTEGER) { chainOk = false; break; }
             chainFin[cLevel] = (chainFin[cLevel] || 0) + cCount;
           }
         }
@@ -7851,9 +7864,12 @@
           var chainBase = Number(chainMatch[4]);
           if (!isNaN(chainBase) && isFinite(chainBase)) {
             x.array[0] = [chainBase];
-            for (var ckey in chainFin) {
-              x.array[0][ckey] = (x.array[0][ckey] || 0) + chainFin[ckey];
-            }
+            // levels from maxCols up are rows of their own ("8Aa999 8Aa998 ...")
+            Object.keys(chainFin).map(Number).sort(function (a, b) { return a - b; }).forEach(function (lv) {
+              if (lv < MetaNum.maxCols) x.array[0][lv] = (x.array[0][lv] || 0) + chainFin[lv];
+              else x.array.push([chainFin[lv], lv]);
+            });
+            for (var gap = 1; gap < x.array[0].length; gap++) x.array[0][gap] = x.array[0][gap] || 0;
             // compact ordinal tokens (group 1, e.g. "AaAa") -> ordinal rows,
             // same row-building logic as the oaMatch handler below
             var chainOrd = chainMatch[1] || "";
@@ -8100,6 +8116,14 @@
         var alsLetter = alphaSingleSymMatch ? alphaSingleSymMatch[3] : alphaSingleMatch[2];
         var alsBeta = Number(alphaSingleSymMatch ? alphaSingleSymMatch[4] : alphaSingleMatch[3]);
         if (isFinite(alsAlpha) && alsAlpha > 0 && isFinite(alsBeta)) {
+          // αΓβ is the letter below Γ, β times, on α; the height β + log10 α says that only for α in [1, 10]
+          if (alsAlpha > 10 && alsBeta === Math.floor(alsBeta)) {
+            var alsRow = [alsAlpha];
+            while (alsRow.length < alsLetter.charCodeAt(0) - 68) alsRow.push(0);
+            alsRow[alsLetter.charCodeAt(0) - 69] = alsBeta;
+            var alsTall = MetaNum.fromArray([alsRow], 1, alsSym ? "!@#$%&~<>?".indexOf(alsSym) + 1 : 0);
+            return negateIt ? alsTall.neg() : alsTall;
+          }
           var alsVal = Q.fromString(alsLetter + String(alsBeta + Math.log10(alsAlpha)));
           if (alsSym) {
             alsVal.layer = (alsVal.layer || 0) +
@@ -8278,6 +8302,13 @@
         // Letters are E to Z (or a lowercase e) in front of a number, so that a
         // word such as "hello" or "undefined" is not a value.
         if (!/^(?:[E-Z]|e)+$/.test(prefixMatch[0]) || rem === "") return MetaNum.NaN.clone();
+        // Letters apply from the right: "FG10" is F(G(10)). The counts below hold one number
+        // per letter, which is the same thing only while no letter stands left of a higher one.
+        if (/[^Z]/.test(prefix) && prefix.split("").some(function (l, i) { return i > 0 && l > prefix[i - 1]; })) {
+          var inOrder = readInner(rem);
+          for (var oi = prefix.length - 1; oi >= 0; oi--) inOrder = MetaNum.TEN.arrow(prefix.charCodeAt(oi) - 68)(inOrder);
+          return negateIt ? inOrder.neg() : inOrder;
+        }
         var val = Number(rem);
         if (!isNaN(val) && isFinite(val)) {
           var counts = {};
