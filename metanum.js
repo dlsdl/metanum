@@ -7216,12 +7216,17 @@
   Q.fromString = function (input) {
     if (typeof input !== "string") throw Error(invalidArgument + "Expected String");
 
-    try {
-      var parsed = JSON.parse(input);
-      if (parsed && typeof parsed === "object" && parsed.array) {
-        return MetaNum.fromJSON(parsed);
-      }
-    } catch (e) {}
+    // Only text that starts with "{" can be a JSON object. Trying JSON.parse on
+    // everything threw (and caught) an error for "e1000", "Infinity", "E^5 3", ...,
+    // which cost more than the rest of the parse.
+    if (/^\s*\{/.test(input)) {
+      try {
+        var parsed = JSON.parse(input);
+        if (parsed && typeof parsed === "object" && parsed.array) {
+          return MetaNum.fromJSON(parsed);
+        }
+      } catch (e) {}
+    }
 
     var x = new MetaNum();
     x.array = [[0]];
