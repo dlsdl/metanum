@@ -5470,6 +5470,66 @@ console.log("\n=== G10.39 Issue #39: letter notation at k >= 21 ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.73: arrow levels from maxCols (20) up follow the same rules as below
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.73: arrow(k) for k >= 20: small bases, short heights, full arrays ===");
+(function () {
+  function A(b, k, h) { return MetaNum(b).arrow(k)(h); }
+  function near(name, v, want) {
+    checkBool("G10.73 " + name, v.layer === 0 && v.array.length === 1 && Math.abs(v.toNumber() - want) < 1e-9, true);
+  }
+  // Bases below 2 stay near the base; 1.5{20}3 was a level-19 giant. (Values: ExpantaNum.)
+  near("1.5{20}3", A(1.5, 20, 3), 1.5000000320021123);
+  near("1.5{21}3", A(1.5, 21, 3), 1.5000000129757394);
+  near("1.5{60}1e6", A(1.5, 60, 1e6), 1.5);
+  near("1.99{20}3 (a height passes 2 on the way)", A(1.99, 20, 3), 2.0869727580490647);
+  // Heights below 1 are x^h at every level
+  near("2.5{21}0.5", A(2.5, 21, 0.5), Math.sqrt(2.5));
+  near("1.5{40}0.25", A(1.5, 40, 0.25), Math.pow(1.5, 0.25));
+  // x{k}3 = x{k-1}(x{k}2): base 2 used base 10's counts
+  [20, 21, 30, 39, 45].forEach(function (k) {
+    checkBool("G10.73 2{" + k + "}3 = 2{" + (k - 1) + "}4", A(2, k, 3).eq(A(2, k - 1, 4)), true);
+  });
+  // A full array dropped its new top row: 4{41}2.5 was below 4{41}2
+  checkBool("G10.73 4{41}2 < 4{41}2.5 < 4{41}3", A(4, 41, 2).lt(A(4, 41, 2.5)) && A(4, 41, 2.5).lt(A(4, 41, 3)), true);
+  // x{x}x for a base that is not whole returned x
+  checkBool("G10.73 50 < 50.1 < 51 under expande(2)", MetaNum(50).expande(2).lte(MetaNum(50.1).expande(2)) &&
+    MetaNum(50.1).expande(2).lt(MetaNum(51).expande(2)), true);
+  // A base that is not whole: whole heights follow the same rule as the ones between them
+  [2.0000001, 2.1, 2.5, 2.9, 3.5, 5.5].forEach(function (b) {
+    checkBool("G10.73 " + b + "{21}3 = " + b + "{20}(" + b + "{21}2)", A(b, 21, 3).eq(MetaNum(b).arrow(20)(A(b, 21, 2))), true);
+  });
+  checkBool("G10.73 1.9999{20}4 < 2{20}5", A(1.9999, 20, 4).lt(A(2, 20, 5)), true);
+  // Order in the height, across the r0 / row / truncation boundaries
+  var bad = [];
+  [1.1, 1.5, 1.9, 1.99, 1.9999, 2, 2.0000001, 2.1, 2.5, 3, 3.7, 5, 10, 12].forEach(function (b) {
+    [19, 20, 21, 22, 30, 38, 39, 40, 41, 45, 60, 100].forEach(function (k) {
+      var prev = null;
+      for (var h = 0.5; h <= 5; h += 0.25) {
+        var v = A(b, k, h);
+        // (the last bits of a small value differ between engines)
+        if (prev && v.lt(prev) && !(v.toNumber() > prev.toNumber() * (1 - 1e-12))) bad.push(b + "{" + k + "}" + h);
+        prev = v;
+      }
+    });
+  });
+  checkBool("G10.73 arrow(k)(h) never decreases in h" + (bad.length ? ": " + bad.slice(0, 5).join(" ") : ""), bad.length, 0);
+  // just over 2 a value can stay small through hundreds of levels: x{123}3 = x{122}4.49
+  var slow = 2.0328974475961608;
+  checkBool("G10.73 2.0329{123}3 < 2.0329{122}5", A(slow, 123, 3).lt(A(slow, 122, 5)), true);
+  checkBool("G10.73 3{20}100.5 is above 3{20}100", A(3, 20, 100.5).gt(A(3, 20, 100)), true);
+  checkBool("G10.73 10{25}(1e-400) is 1", A(10, 25, MetaNum("1e-400")).eq(1), true);
+  near("1.5{21}(1e400)", A(1.5, 21, MetaNum("1e400")), 1.5000000129757394);
+  // a huge level costs no more than a small one
+  var start = Date.now();
+  A(2.01, 100.5, 3); A(2.00000003, 75.09, 8.4); A(2.001, 43.25, 3);
+  [1.3, 1.7, 1.95, 2, 2.3, 3].forEach(function (b) { [0.5, 1.4, 1.9, 2.7, 5].forEach(function (h) { A(b, 100, h); A(b, 1e15, h); }); });
+  checkBool("G10.73 arrow(1e15) returns at once", Date.now() - start < 2000, true);
+  // the root solver returns the plain base among those stored as the same value
+  checkBool("G10.73 2.5.aperionate(3).aperionate_root(3)", MetaNum(2.5).aperionate(3).aperionate_root(3).toNumber(), 2.5);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.56 BEAF(a,b,c) with a level c past 2^53: {10,10,c} = 10{c}10 grows with c
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.56 BEAF with a huge level ===");
