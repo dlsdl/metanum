@@ -623,6 +623,20 @@ function formatAaCascade(num, precision) {
     return "!" + regularFormat(2, precision) + "Aa" + formatR0Arg(n, precision)
 }
 
+// 10^(-mag) as αE-β with α in [1, 10): 10^(-19.7) = 1.995E-20. mag > 0 and at most 2^53.
+function formatNegativeExponent(mag) {
+    // log10 of an exact power of ten can be a rounding error away from a whole number
+    let whole = Math.round(mag)
+    if (Math.abs(mag - whole) <= Math.max(1e-12, mag * 4.5e-16)) mag = whole
+    let e = Math.ceil(mag)
+    let mantissa = regularFormat(Math.pow(10, e - mag), sciMantissaPrecision(e))
+    if (Number(mantissa) >= 10) { // 9.9999E-20 rounds up to 1.000E-19
+        e -= 1
+        mantissa = regularFormat(1, sciMantissaPrecision(e))
+    }
+    return mantissa + "E-" + commaFormat(e)
+}
+
 function formatCore(num, precision=3, small=false) {
     if (MetaNum.isNaN(num)) return "NaN"
     let sciSigDigits = FORMAT_OPTIONS.sciSignificantDigits // for E notation
@@ -662,18 +676,8 @@ function formatCore(num, precision=3, small=false) {
                 var prefix = num.sign === -2 ? "-" : ""
                 // Compute magnitude (log10 of reciprocal)
                 var mag = recipFmt.log10()
-                // Tier 1: mag is a simple number → αE-β format
-                if (mag.array.length === 1 && mag.array[0].length <= 2) {
-                    var magNum = mag.toNumber()
-                    if (isFinite(magNum) && magNum > 0) {
-                        var frac = magNum - Math.floor(magNum)
-                        var mant = Math.pow(10, frac)
-                        var expPart = Math.floor(magNum)
-                        if (mant < 1) { mant *= 10; expPart -= 1 }
-                        if (mant >= 9.999999999999999) { mant = 1; expPart += 1 }
-                        return prefix + regularFormat(mant, sciMantissaPrecision(expPart)) + "E-" + commaFormat(expPart)
-                    }
-                }
+                // Tier 1: mag is a plain number → αE-β
+                if (mag.lte(MetaNum.MAX_SAFE_INTEGER)) return prefix + formatNegativeExponent(mag.toNumber())
                 // Tier 2: mag is large → "E-" + the letter-law form of mag, log10 shifts only the OUTERMOST letter.
                 var recipStr = format(recipFmt, precision, small)
                 var magStr = recipStr
@@ -686,9 +690,8 @@ function formatCore(num, precision=3, small=false) {
                         // "EE…" → "E…" (log10 of an E-chain drops one E)
                         magStr = eRun[1].slice(0, -1) + restStr
                     } else if (eRun[1].length === 1) {
-                        // single "EαEβ" / "Eβ": log10 is the β part
-                        var betaPart = restStr.replace(/^\d(?:\.\d+)?(?=[A-Z])/, "")
-                        if (/^[A-Z]/.test(betaPart) || /^[\d,]/.test(betaPart)) magStr = betaPart
+                        // single E: log10 is all of what follows ("E1.500E50" → "1.500E50")
+                        magStr = restStr
                     }
                 } else if (rm) {
                     var rAlpha = rm[1], rLetter = rm[2], rArg = rm[3]
@@ -706,13 +709,7 @@ function formatCore(num, precision=3, small=false) {
             // Format as aE-b (e.g., 0.0000000001 → 1.000E-10)
             let nVal = num.toNumber()
             if (nVal > 0 && isFinite(nVal)) {
-                let logVal = Math.log10(nVal)
-                let m = Math.pow(10, logVal - Math.floor(logVal))
-                let e = Math.abs(Math.floor(logVal))
-                // Normalize: ensure m in [1, 10)
-                if (m < 1) { m *= 10; e -= 1 }
-                if (m >= 9.999999999999999) { m = 1; e += 1 }
-                return regularFormat(m, sciMantissaPrecision(e)) + "E-" + commaFormat(e)
+                return formatNegativeExponent(-Math.log10(nVal))
             }
             // Fallback for non-simple values: use ⁻¹ notation
             if (num.layer === 0 && num.array.length === 1 && num.array[0].length === 1) {
