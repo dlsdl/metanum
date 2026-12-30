@@ -2779,8 +2779,8 @@ checkFormat("AaE200",  "AaE200",  "Aa1.000E200");
 checkFormat("AbE500",  "AbE500",  "Ab1.000E500");
 
 // Ordinal repeated letters: outerLetters + α + lastLetter + β
-checkFormat("AaAa300", "AaAa300", "Aa1.000Aa300");
-checkFormat("AbAa600", "AbAa600", "Ab1.000Aa600");
+checkFormat("AaAa300", "AaAa300", "Aa2.000Aa300");
+checkFormat("AbAa600", "AbAa600", "Ab2.000Aa600");
 checkFormat("AbAb700", "AbAb700", "Ab1.000Ab700");
 
 // Ordinal more Letters:
@@ -2918,7 +2918,7 @@ console.log("\n=== G5.4 FORMAT_OPTIONS take effect ===");
     return a && b;
   });
   after("opt multiLetterRepeatThreshold: 2 collapses 3×Aa, 5 keeps it", function () {
-    set("multiLetterRepeatThreshold", 2); var a = /^1\.841Ab/.test(format(MetaNum("AaAaAa100")));
+    set("multiLetterRepeatThreshold", 2); var a = /^1\.000Ab4$/.test(format(MetaNum("AaAaAa100")));
     set("multiLetterRepeatThreshold", 5); var b = /^AaAa/.test(format(MetaNum("AaAaAa100")));
     return a && b;
   });
@@ -2960,8 +2960,8 @@ console.log("\n=== G5.5 D04 format repeated-letter chains ===");
   ok("Z/ZZ/ZZZ values strictly increasing",
     MetaNum("Z152416").lt(MetaNum("ZZ152416")) &&
     MetaNum("ZZ152416").lt(MetaNum("ZZZ152416")));
-  // canonical same-letter law: AaAa300 → Aa1.000Aa300 (unchanged)
-  eq("format(AaAa300) law intact", format(MetaNum("AaAa300")), "Aa1.000Aa300");
+  // a letter ending in "a" has α = 2 for a whole β: AaAa300 → Aa2.000Aa300
+  eq("format(AaAa300) law intact", format(MetaNum("AaAa300")), "Aa2.000Aa300");
   // the buggy family (prefix top row over a dominant lower row)
   eq("format(YY10)", format(MetaNum("YY10")), "Y1.000Y10");
   eq("format(ZY10)", format(MetaNum("ZY10")), "Z1.000Y10");
@@ -2992,7 +2992,7 @@ checkFormat("h30(10,100) → 2.000Ca100 (ω*3 with y=100)",
   MetaNum(10).h30(100), "2.000Ca100");
 // nameable levels keep their ordinary cascade display
 checkFormat("h21(10,1000) → Bb999 (nameable top row, unchanged)",
-  MetaNum(10).h21(1000), "1.000Bb999");
+  MetaNum(10).h21(1000), "1.000Bb1,000");
 
 // ─────────────────────────────────────
 // fractional hyperoperation levels
@@ -3012,11 +3012,11 @@ checkFormat("canonical all-8s keeps α=1 (G600)", "G600", "1.000G600");
 // carry — a cascade that would spell 20 letter types keeps its top two levels,
 // and a combination longer than multiLetterLimit switches to !αAaβ
 // ─────────────────────────────────────
-checkFormat("20-row cascade compresses to two letter types", MetaNum.h10000(3, 10), "1.000Ijjk9");
+checkFormat("20-row cascade compresses to two letter types", MetaNum.h10000(3, 10), "2.376Ijjk9");
 // a level whose letter name is longer than multiLetterLimit carries to the
 // SINGLE-letter form !αΓβ — "!" adds one ω^ layer on top of the level Γ names
-checkFormat("10-letter level carries to !1.000M9", MetaNum.iter(3, 10), "!1.000M9");
-checkFormat("5-letter level carries to !1.000H4", m3.iter(5), "!1.000H4");
+checkFormat("10-letter level ω^10 carries to !N10", MetaNum.iter(3, 10), "!1.000N10");
+checkFormat("5-letter level carries to ! and the level's exponent", m3.iter(5), "!4.713I5");
 // #28: past multiLetterLimit the pure diagonal keeps the exact token instead
 // of the old single-letter carry (which did not round-trip).
 checkFormat("apix(3,10) → exact !2.000A(a×10)10", m3.aperixxate(10), "!2.000A" + "a".repeat(10) + "10");
@@ -3024,7 +3024,7 @@ ok("apix(3,10) format round-trip", MetaNum(format(m3.aperixxate(10))).eq(m3.aper
 checkFormat("apix(3,5) → exact !A(a×5)10", m3.aperixxate(5), "!A" + "a".repeat(5) + "10");
 ok("apix(3,5) format round-trip", MetaNum(format(m3.aperixxate(5))).eq(m3.aperixxate(5)));
 checkFormat("short diagonal keeps the letter form", m3.aperixxate(3), "!2.000Aaaa10");
-checkFormat("cascade inner α stays [1,10) (AbAa600)", "AbAa600", "Ab1.000Aa600");
+checkFormat("cascade inner α (AbAa600)", "AbAa600", "Ab2.000Aa600");
 
 // ─────────────────────────────────────
 // ω^ω-family tail-CNF markers: !Aa 整数形式/E形式/F形式/G形式/… 对应
@@ -3051,14 +3051,14 @@ checkFormat("height tower chain keeps the chain format", MetaNum(3).iterate(1.5e
 //   poea(10,poea(10,100)) = Ad(Ad(99)) → "Ad1.000Ad99"  (not "1.000Ad114")
 // ─────────────────────────────────────
 var stacked = [
-  ["expande (ω+1)", "expande", "2.398Ab99", "Ab2.398Ab99"],
-  ["multiexpande (ω+2)", "multiexpande", "1.000Ac99", "Ac1.000Ac99"],
-  ["powerexpande (ω+3)", "powerexpande", "1.000Ad99", "Ad1.000Ad99"],
-  ["explode (ω*2+1)", "explode", "1.000Bb99", "Bb1.000Bb99"],
-  ["multiexplode (ω*2+2)", "multiexplode", "1.000Bc99", "Bc1.000Bc99"],
-  ["megoexpande (ω²+1)", "megoexpande", "1.000Abb99", "Abb1.000Abb99"],
-  ["multimegote (ω²+2)", "multimegote", "1.000Aac99", "Aac1.000Aac99"],
-  ["powiainate (ω³+1)", "powiainate", "1.000Aaab99", "Aaab1.000Aaab99"]
+  ["expande (ω+1)", "expande", "1.000Ab100", "Ab1.000Ab100"],
+  ["multiexpande (ω+2)", "multiexpande", "1.000Ac100", "Ac1.000Ac100"],
+  ["powerexpande (ω+3)", "powerexpande", "1.000Ad100", "Ad1.000Ad100"],
+  ["explode (ω*2+1)", "explode", "1.000Bb100", "Bb1.000Bb100"],
+  ["multiexplode (ω*2+2)", "multiexplode", "1.000Bc100", "Bc1.000Bc100"],
+  ["megoexpande (ω²+1)", "megoexpande", "1.000Abb100", "Abb1.000Abb100"],
+  ["multimegote (ω²+2)", "multimegote", "1.000Aac100", "Aac1.000Aac100"],
+  ["powiainate (ω³+1)", "powiainate", "1.000Aaab100", "Aaab1.000Aaab100"]
 ];
 for (var si = 0; si < stacked.length; si++) {
   var sf = stacked[si][1], s1 = MetaNum(10)[sf](100), s2 = MetaNum(10)[sf](s1), s3 = MetaNum(10)[sf](s2);
@@ -5921,6 +5921,30 @@ console.log("\n=== G10.42 Issue #42: Hardy successor application count ===");
   MetaNum.hardy(1e11);
   checkBool("G10.42 DFX input immutability MetaNum.TEN",
     JSON.stringify(MetaNum.TEN.array) === tenBefore, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.81: letters above Z show the argument the README defines
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.81: format() of ordinal levels ===");
+(function () {
+  // 10{ω+1}x is x·Ab: the mantissa was a made-up formula, so it jumped about, and rows past level 20
+  // were left out of the count ("AaAaAaAaAa3.734Aa23").
+  [["expande", "Ab"], ["multiexpande", "Ac"], ["explode", "Bb"]].forEach(function (p) {
+    [5, 6, 10, 57, 1000].forEach(function (x) {
+      checkFormat("G10.81 10." + p[0] + "(" + x + ")", MetaNum(10)[p[0]](x), "1.000" + p[1] + x.toLocaleString("en-US"));
+    });
+  });
+  checkFormat("G10.81 AaAaAaAaAa50", "AaAaAaAaAa50", "1.000Ab6");   // Ab is flat from Aa1 to Aa1e10
+  // Aa^5(10{L}10) = Ab(6 + log10 L) for L from 1 to 10
+  [2, 3, 7.5].forEach(function (L) {
+    var v = MetaNum(10).arrow(Math.floor(L) + 1)(2 * Math.pow(5, L - Math.floor(L)));
+    for (var i = 0; i < 5; i++) v = MetaNum(10).aperiote(v);
+    checkFormat("G10.81 Aa^5(10{" + L + "}10)", v, L.toFixed(3) + "Ab6");
+  });
+  checkFormat("G10.81 Graham's number", MetaNum.GRAHAMS_NUMBER, "3.104Ab64");
+  // a level whose name is too long: "!" and 10{x}10 with x the exponent of the level
+  checkFormat("G10.81 hardy(10^158489), level ω^5+5ω^4+8ω^3+...", MetaNum.hardy(MetaNum("1e158489")), "!I5.587I5");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────

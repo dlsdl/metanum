@@ -509,11 +509,6 @@ function refPolarize(array, hasOperationRepeat = true) {
         arrows: array[ptr][0],
     }
 }
-// Convert a finite-chain polarize triple (bottom, repeation, arrows) into the diagonal-letter display pair (mantissa, β).
-// The value behaves as 10{arrows+1}(t), t = log10(bottom)+repeation; the diagonal convention is α = 2·5^f ∈ [2,10):
-//   t ∈ [1,2)  -> mantissa 2·5^(t-1), β = arrows-1
-//   t ∈ [2,10) -> mantissa t, β = arrows (3{100}3 -> 2.376Aa99)
-//   t ≥ 10     -> one level per smooth-log step f → 1+log10(f); the anchor t=10 is mantissa 2 at β=arrows+1 (10{100}10 -> 2.000Aa100)
 // Truncation marker: a truncated cascade resets r0 to [10] and bumps the lowest kept row's count by 1 over the uniform fill (xCnt) — read it as xCnt so truncated displays match the untruncated anchor.
 function normalizedFiniteRows(r0, finiteRows) {
     if (!finiteRows || finiteRows.length === 0 || r0[0] !== 10) return finiteRows
@@ -530,34 +525,162 @@ function normalizedFiniteRows(r0, finiteRows) {
     return finiteRows
 }
 
+// The display pair of αAaβ = 10{β+1}α (2 <= α < 10) for a polarize triple, whose value is
+// 10{arrows+1}(repeation + log10 bottom): 3{100}3 -> 2.376Aa99, 10{100}10 -> 2.000Aa100.
 function aaDiagonalPair(pol) {
-    let t = Math.log10(pol.bottom) + pol.repeation
-    let beta = pol.arrows
-    // discrete integer argument (10{arrows+1}(t) with integer t): climb the raw count C=t-1 at level arrows;
-    // C ≤ 9 is the anchor band (one smooth application 10{arrows+1}2 … through arg 9) -> mantissa 2 at β=arrows+1
-    let discrete = Math.abs(pol.bottom - 1) < 1e-12 && pol.repeation === Math.floor(pol.repeation)
-    // #39: anchor 折叠只对真锚点 t = 10（C = t-1 = 9）生效。t ∈ [2,10)
-    // 的整数参数（10{25}3 / 10{25}4 等）不得折叠为同串，交还结构路径。
-    if (discrete && t - 1 <= 9 + 1e-9 && t >= 10 - 1e-9) {
-        return { mant: 2, beta: pol.arrows + 1 }
+    let at = arrowPosition(pol.arrows + 1, Math.log10(pol.bottom) + pol.repeation)
+    return { mant: at.height, beta: at.level - 1 }
+}
+
+// 10{level}height with the height brought into [2, 10):
+//   10{l}h = 10{l-1}(10^(h-1)) for h in (1, 2],  10{l}h = 10{l+1}(1+z) with 10{l+1}z = h for h >= 10
+function arrowPosition(level, height) {
+    while (height < 2 && level > 1) { height = Math.pow(10, height - 1); level-- }
+    if (height >= 10 - 1e-9) {
+        let z = 1
+        while (height > 10 + 1e-9) { height = Math.log10(height); if (height > 10) z++; else z += Math.log10(height) }   // 10^^z
+        for (let l = 3; l <= level + 1 && z > 1 + 1e-15; l++) z = 1 + Math.log10(z)
+        height = 1 + z
+        level++
     }
-    if (t >= 9.999999999) {
-        // v = 10{arrows+1}(t) = {arrows}^{t-1}(10): the raw level-(arrows) application count is (t-1); 
-        // run the geometric smooth-log climb from a scalar count all the way to the diagonal band at β = arrows+1.
-        let n = pol.arrows
-        let s = Math.log10(Math.max(t - 1, 1))
-        for (let level = 1; level < n + 2; level++) {
-            let next = (s >= 9.999999999) ? 2 : 1 + Math.log10(s)
-            if (next === s) break // settled (after about 45 steps); n can be 10^15
-            s = next
-        }
-        let mant = s < 2 ? 1 + s : s
-        return { mant: Math.min(mant, 10), beta: n + 1 }
+    return { level: level, height: height }
+}
+
+// ─── Letters above Z ─────────────────────────────────────────────
+// A layer-0 value with ordinal rows is (10{A})^n (rest): `rows` holds {n, A} from the top down, A as the
+// coefficients [a0, a1, ...] of a0 + a1·ω + a2·ω² + ..., on top of a finite part (r0 and [count, level] rows).
+
+// α of the finite part: 10{α}10, 1 for everything up to 10{1}10
+function finiteLevel(r0, finiteRows) {
+    if (r0.length === 1 && finiteRows.length === 0) {
+        if (r0[0] < 1e10) return 1
+        let at = arrowPosition(1, Math.log10(r0[0]))
+        return at.level - 1 + Math.log(at.height / 2) / Math.log(5)
     }
-    if (t < 2) return { mant: 2 * Math.pow(5, t - 1), beta: beta - 1 }
-    // t in [2,10): genuinely smooth (fractional compact row, or a non-10 base fixed point such as 3{100}3 -> 2.376) is shown directly;
-    // the discrete integer-argument anchor case was handled at the top of the function.
-    return { mant: t, beta: beta }
+    let pol = polarizeFiniteChain(r0, finiteRows)
+    if (!pol || !(pol.bottom > 0)) return 1
+    let pair = aaDiagonalPair(pol)
+    return pair.beta + Math.log(pair.mant / 2) / Math.log(5)
+}
+
+function sameLevel(a, b) {
+    for (let i = Math.max(a.length, b.length) - 1; i >= 0; i--) if ((a[i] || 0) !== (b[i] || 0)) return false
+    return true
+}
+
+// x with 10{A}x = the value of `rows` over the finite part, which is below 10{A}10{A}10. By the README:
+//   successor A = P+1:  (10{P})^n (10^f) = 10{A}(n+f), and 10^f is the argument at P of what is left
+//   limit A:            10{A}x is 10{A[x]}10, so x is read off the digits of the level: 10{ω²}1.5 = 10{ω+5}10
+function letterArgument(A, rows, r0, finiteRows) {
+    let plain = rows.length === 0 && r0.length === 1 && finiteRows.length === 0
+    if (plain && r0[0] <= 10) return Math.log10(r0[0])
+    if (A[0] > 0) {
+        let P = [A[0] - 1].concat(A.slice(1)), n = 0
+        if (rows.length > 0 && sameLevel(rows[0].A, P)) { n = rows[0].n; rows = rows.slice(1) }
+        if (rows.length === 0 && r0.length === 1 && finiteRows.length === 0 && r0[0] <= 10) return n + Math.log10(r0[0])
+        // (past 10 the argument is itself a plain number, which every letter from Aa up puts at 1)
+        return n + 1 + Math.log10(Math.min(10, Math.max(1, letterArgument(P, rows, r0, finiteRows))))
+    }
+    let z = 1
+    while (!A[z]) z++
+    let base = A.slice()
+    base[z]--                                       // A = base + ω^z
+    if (rows.length === 0) return z === 1 && sameLevel(base, []) ? finiteLevel(r0, finiteRows) : 1
+    let B = rows[0].A
+    for (let i = Math.max(A.length, B.length) - 1; i >= z; i--) if ((B[i] || 0) !== (base[i] || 0)) return 1
+    return Math.max(1, levelIndex(rows, r0, finiteRows, z) / Math.pow(10, z - 1))
+}
+
+// The level of the value as a number, ω read as 10 (10{ω²+3}10 has 103): the first `digits` coefficients
+function levelIndex(rows, r0, finiteRows, digits) {
+    let B = rows[0].A, h = letterArgument([(B[0] || 0) + 1].concat(B.slice(1)), rows, r0, finiteRows)
+    let index = Math.min(1, Math.log(Math.max(h, 2) / 2) / Math.log(5))
+    let from = Math.min(digits, B.length)
+    // 10{ω+10}10 is 10{ω2}10, and up to ω+25 and beyond the levels stay below 10{ω2+1}3: just past ω2
+    for (let i = from - 1; i >= 0; i--) {
+        if (B[i] < 10 || i === B.length - 1) continue
+        let over = B[i] - 10
+        for (let k = i - 1; k >= 0; k--) over += B[k] / Math.pow(10, i - k)
+        index = Math.pow(10, i + 1) + 0.01 * over / (over + 100)
+        for (let k = i + 1; k < from; k++) index += B[k] * Math.pow(10, k)
+        return index
+    }
+    for (let i = 0; i < from; i++) index += B[i] * Math.pow(10, i)
+    return index
+}
+
+// Where a value from 10{ω}10 up stands: { layer, index } with the value 10{α}10, α = ω^ω^…^(index read with
+// ω for 10) and `layer` ω's on top. Null below that. (For scores and other scales.)
+function ordinalPosition(num) {
+    if (num.sign !== 1 || num.isNaN() || num.isInfinite()) return null
+    let finiteRows = num.array.slice(1).filter(r => r.length === 2)
+    let rows = num.array.slice(1).filter(r => r.length > 2).map(r => ({ n: r[0], A: r.slice(1) })).reverse()
+    if (rows.length > 0) return { layer: num.layer, index: levelIndex(rows, num.array[0], finiteRows, Infinity) }
+    if (num.layer === 0) return null
+    return { layer: num.layer, index: finiteLevel(num.array[0], finiteRows) }
+}
+
+function levelLetter(A) {
+    if (A.length === 1) return letterName(A[0])
+    let out = String.fromCharCode(64 + A[A.length - 1])
+    for (let i = A.length - 2; i >= 0; i--) out += String.fromCharCode(97 + A[i])
+    return out
+}
+function levelHasLetter(A) {
+    for (let i = 0; i < A.length; i++) if (!(A[i] >= 0 && A[i] <= (i === A.length - 1 ? 26 : 25)) || A[i] % 1) return false
+    return A.length <= Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0)
+}
+
+// αΓβ = Γ(x), where the letters ending in "a" have α = 2·5^frac(x)
+function letterText(A, x, precision) {
+    let beta = Math.floor(x + 1e-9), f = Math.max(0, x - beta), letter = levelLetter(A)
+    return regularFormat(A.length > 1 && !A[0] ? 2 * Math.pow(5, f) : Math.pow(10, f), precision) + letter + formatR0Arg(beta, precision)
+}
+// The value one letter up: ω+26 has no letter, but 10{ω+β+1}α is αBaβ
+function nextLetterText(A, rows, r0, finiteRows, precision) {
+    let up = [(A[0] || 0) + 1].concat(A.slice(1)), x = letterArgument(up, rows, r0, finiteRows)
+    if (up[0] <= 25) return letterText(up, x, precision)
+    let limit = [0, (A[1] || 0) + 1].concat(A.slice(2))
+    return x < 10 ? regularFormat(x, precision) + levelLetter(limit) + commaFormat(A[0])
+        : regularFormat(2, precision) + levelLetter(limit) + commaFormat(A[0] + 1)
+}
+
+// Text for a value with ordinal rows, or null where the forms below formatOrdinal apply: a letter on a plain
+// number, repeated up to the threshold, already is its own definition.
+function ordinalText(r0, finiteRows, ordinalRows, precision) {
+    let rows = ordinalRows.map(function (row) { return { n: row[0], A: row.slice(1) } }).reverse()
+    for (let i = 0; i < rows.length; i++) {
+        for (let j = 0; j < rows[i].A.length; j++) if (!(rows[i].A[j] >= 0) || rows[i].A[j] % 1) return null
+        if (!(rows[i].n > 0)) return null
+    }
+    let top = rows[0], rest = rows.slice(1), most = Math.max(2, FORMAT_OPTIONS.multiLetterRepeatThreshold)
+    let plain = r0.length === 1 && finiteRows.length === 0
+    // (names of more than ten letters are past what letterName can count)
+    if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10) return null
+    if (!levelHasLetter(top.A)) {
+        if (top.A.length <= Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0)) return null
+        // Too long for letters: "!" adds one ω^ to the level, so 10{ω^x}10 is "!" and 10{x}10
+        let x = Math.log10(levelIndex(rows, r0, finiteRows, Infinity)), n = Math.floor(x + 1e-12)
+        return "!" + ensureBinaryForm(format(MetaNum(10).arrow(n + 1)(2 * Math.pow(5, Math.max(0, x - n))), precision), precision)
+    }
+    // Up to 10{A+1}(most+1) = Γ^most(10) the letter is repeated, above that the next one takes over
+    let above = function (A, list) {
+        return letterArgument([(A[0] || 0) + 1].concat(A.slice(1)), list, r0, finiteRows) > most + 1 + 1e-9
+    }
+    if (above(top.A, rows)) return nextLetterText(top.A, rows, r0, finiteRows, precision)
+    let prefix = levelLetter(top.A).repeat(top.n)
+    if (rest.length === 0 && plain) return levelLetter(top.A).repeat(top.n - 1) + letterText(top.A, r0[0], precision)
+    if (rest.length === 0) {
+        let inner = new MetaNum({ sign: 1, layer: 0, array: [r0.slice(0)].concat(finiteRows.map(r => r.slice(0))) })
+        return prefix + formatSingleLetterType(inner, precision)
+    }
+    // the rest in one kind of letter
+    let next = rest[0]
+    if (!levelHasLetter(next.A)) return null
+    if (rest.length === 1 && plain && !above(next.A, rest)) {
+        return prefix + levelLetter(next.A).repeat(next.n - 1) + letterText(next.A, r0[0], precision)
+    }
+    return prefix + nextLetterText(next.A, rest, r0, finiteRows, precision)
 }
 
 // Structural α/diagonal recovery for a value whose finite-level chain (r0 cols + [count, level] rows) reaches the Aa diagonal region.
@@ -855,6 +978,8 @@ function formatLayer(num, precision, precision2, precision3, precision4) {
             return regularFormat(bottom, epsPrecision) + "ε" + commaFormat(num.layer + 1)
         }
         let innerStr = format(inner, epsPrecision, false)
+        // an inner "!" is one more layer
+        if (innerStr[0] === "!") return innerStr.slice(1) + "ε" + commaFormat(num.layer + 1)
         return innerStr + "ε" + commaFormat(num.layer)
     }
 
@@ -1510,6 +1635,11 @@ function format(num, precision, small) {
     let p = (precision === undefined) ? 3 : precision
     let v = (num instanceof MetaNum) ? num.clone() : MetaNum(num)
     if (v.isNaN()) return "NaN"
+    if (v.sign === 1 && v.layer === 0 && v.array.length > 1) {
+        let finiteRows = v.array.slice(1).filter(r => r.length === 2), ordinalRows = v.array.slice(1).filter(r => r.length > 2)
+        let text = ordinalRows.length > 0 && formatAaCascade(v, p) === null ? ordinalText(v.array[0], finiteRows, ordinalRows, FORMAT_OPTIONS.multiLetterDigits) : null
+        if (text !== null) return carryMantissa(text)
+    }
     let raw = formatFull(v, p, small)
     return carryMantissa(binaryLetterCanonical(v, p, raw))
 }
@@ -2194,5 +2324,5 @@ function formatSmall(num, precision=2) {
 // ─── Exports ─────────────────────────────────────────────────────
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { format, formatFull, formatWhole, formatSmall, formatSingleLetterType, metaPolarize, letterName, symbolName, getOrdinalLetter, formatR0AsChain, FORMAT_OPTIONS, polarizeFiniteChain, gammaArgOf, formatGammaBinary }
+    module.exports = { format, formatFull, formatWhole, formatSmall, formatSingleLetterType, metaPolarize, letterName, symbolName, getOrdinalLetter, formatR0AsChain, FORMAT_OPTIONS, polarizeFiniteChain, gammaArgOf, formatGammaBinary, ordinalPosition }
 }
