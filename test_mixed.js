@@ -5047,6 +5047,21 @@ console.log("\n=== G10.35 Issue #35: tower-height encoded elementary operations 
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.82: letters are read in the order they are written
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.82: letters are read in the order they are written ===");
+(function () {
+  // Counts per letter were added up, so FG10 (= G11) was read as GF10 (much larger), and 25F3 as 3 + log10(25) levels.
+  checkBool("G10.82 FG10 is F(G(10))", MetaNum("FG10").eq(MetaNum(10).tetr(MetaNum("G10"))), true);
+  checkBool("G10.82 G10 < FG10 = G11 < GF10", MetaNum("G10").lt(MetaNum("FG10")) && MetaNum("FG10").eq(MetaNum("G11")) && MetaNum("FG10").lt(MetaNum("GF10")), true);
+  checkBool("G10.82 EFEG5", MetaNum("EFEG5").eq(MetaNum(10).pow(MetaNum(10).tetr(MetaNum(10).pow(MetaNum("G5"))))), true);
+  checkBool("G10.82 25F3 is EEE25", MetaNum("25F3").eq(MetaNum("EEE25")), true);
+  checkBool("G10.82 2.5F3 is EEE2.5", MetaNum("2.5F3").log10().log10().log10().sub(2.5).abs().lt(1e-9), true);
+  checkBool("G10.82 (e^7)1234 (#78)", MetaNum("(e^7)1234").eq(MetaNum("EEEEEEE1234")), true);
+  checkBool("G10.82 text of arrow levels past 99", MetaNum("8Aa999 8Aa998 5").eq(MetaNum.fromArray([[5], [8, 998], [8, 999]])), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.72: a mantissa that rounds up to 10 carries into the exponent or height
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.72: format() carries a mantissa that rounds to 10 ===");
