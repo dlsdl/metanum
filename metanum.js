@@ -6952,7 +6952,7 @@
     x.array = [[Math.abs(input)]];
     x.sign = input < 0 ? -1 : 1;
     x.layer = 0;
-    return x.normalize();
+    return canonicalizeResult(x.normalize());
   };
 
   Q.fromArray = function (array, sign, layer) {
@@ -8244,6 +8244,11 @@
   };
 
   
+  // One stored form for values below 1, whichever way they were made: a plain
+  // 1e-20 from here compared above the 1e-19 that new MetaNum(1e-19) stores.
+  var readString = Q.fromString;
+  Q.fromString = function (input) { return canonicalizeResult(readString(input)); };
+
   // ==================== BEAF Ordinal Helpers ====================
   // BEAF(a,b,c,d,e,f,...) = a{...+ω^3*(f-1)+ω^2*(e-1)+ω*(d-1)+c}b, so
   // coeffs = [c, d-1, e-1, f-1, …] (the constant term is not decremented).
