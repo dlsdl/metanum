@@ -5796,7 +5796,7 @@ console.log("\n=== G10.40 Issue #40: ordinal-level fractional-y evaluation ===")
   var intCases = [
     [2, "FFE8.072E153"], [3, "3.340G5"], [15, "1.000S15"],
     [101, "2.000Aa101"], [1e4, "2.000Aa10,000"],
-    [1e6, "2.000Aa1,000,000"], [1e9, "2.000Aa1,000,000,000"]
+    [1e6, "2.000Aa1,000,000"], [1e9, "Aa1.000E9"]
   ];
   for (var i = 0; i < intCases.length; i++) {
     checkBool("G10.40 A-40-d aperiote(" + intCases[i][0] + ") format",
@@ -6095,6 +6095,27 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
   checkBool("G10.43 DFX x=y=2 guard", new MetaNum(2).iteraperiate(2).eq(4), true);
   checkBool("G10.43 DFX NaN guard", new MetaNum(10).iteraperiate(MetaNum.NaN).isNaN(), true);
   checkBool("G10.43 DFX non-positive y guard", new MetaNum(10).iteraperiate(0).isNaN(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.90: from 10^sciThreshold a count has its own E after every letter
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.90: counts from 10^9 after Aa, Ab, … and ε ===");
+(function () {
+  checkFormat("G10.90 Aa999999999", "Aa999999999", "2.000Aa999,999,999");
+  checkFormat("G10.90 Aa2000000000", "Aa2000000000", "Aa2.000E9");
+  checkFormat("G10.90 Ab2000000000", "Ab2000000000", "Ab2.000E9");      // was 1.000Ab2.000E9
+  checkFormat("G10.90 Aaa2000000000", "Aaa2000000000", "Aaa2.000E9");
+  checkFormat("G10.90 F2000000000", "F2000000000", "F2.000E9");         // as before
+  checkFormat("G10.90 1ε999999999", "1ε999999999", "1.000000ε999,999,999");
+  checkFormat("G10.90 1ε2000000000", "1ε2000000000", "ε2.000E9");
+  ["Aa2000000000", "Ab2000000000", "Aaa2000000000", "1ε2000000000"].forEach(function (text) {
+    checkBool("G10.90 the text of " + text + " reads back", format(MetaNum(format(MetaNum(text)))) === format(MetaNum(text)), true);
+  });
+  var saved = _FMT.sciThreshold;
+  _FMT.sciThreshold = 12;
+  checkFormat("G10.90 sciThreshold 12", "Aa2000000000", "2.000Aa2,000,000,000");
+  _FMT.sciThreshold = saved;
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -6480,8 +6501,8 @@ console.log("\n=== G10.69: format() of arrow levels in the billions ===");
 (function () {
   // The display climbed one arrow level at a time: 10{10^10}10 took 10 seconds.
   var t0 = Date.now();
-  checkFormat("G10.69 10{10^10}10", MetaNum(10).aperiote(1e10), "2.000Aa10,000,000,000");
-  checkFormat("G10.69 10{10^15}10", MetaNum(10).aperiote(1e15), "2.000Aa1,000,000,000,000,000");
+  checkFormat("G10.69 10{10^10}10", MetaNum(10).aperiote(1e10), "Aa1.000E10");
+  checkFormat("G10.69 10{10^15}10", MetaNum(10).aperiote(1e15), "Aa1.000E15");
   checkFormat("G10.69 10{50}10 (unchanged)", MetaNum(10).aperiote(50), "2.000Aa50");
   checkBool("G10.69 takes less than a second", Date.now() - t0 < 1000, true);
 })();
