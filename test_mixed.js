@@ -6278,6 +6278,31 @@ console.log("\n=== G10.45: rec() and div() on EE / F / G levels ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.87: αεβ is 10{ω^ω^…^ω^α}10 with β ω's
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.87: αεβ as the README defines it ===");
+(function () {
+  // It was read one ω too high for whole α, and the fraction of α was dropped
+  var symbols = "!@#$%&~<>?", previous = null, rising = true, reads = true;
+  for (var b = 1; b <= 10; b++) {
+    checkBool("G10.87 3ε" + b + " = " + symbols[b - 1] + "Aa3", MetaNum("3ε" + b).eq(symbols[b - 1] + "Aa3"), true);
+  }
+  for (b = 1; b <= 14; b++) [1, 1.5, 2, 2.7, 4, 9.9].forEach(function (a) {
+    var x = MetaNum(a + "ε" + b);
+    if (previous !== null && !x.gt(previous)) rising = false;
+    if (Number.isInteger(a) && !MetaNum(x.toString()).eq(x)) reads = false;
+    previous = x;
+  });
+  checkBool("G10.87 αεβ rises with α and β", rising, true);
+  checkBool("G10.87 toString() of a whole αεβ reads back", reads, true);
+  checkBool("G10.87 εx is 10{ω^^x}10", MetaNum("ε5").eq("1ε5") && MetaNum("ε5.5").gt("3ε5") && MetaNum("ε5.5").lt("4ε5"), true);
+  checkFormat("G10.87 2ε5", "2ε5", "%2.000Aa2");
+  checkFormat("G10.87 5ε12", "5ε12", "5.000000ε12");
+  checkFormat("G10.87 2.3ε12", "2.3ε12", "2.300000ε12");
+  checkFormat("G10.87 {3}ε{12} is the stored form, one ω higher", "{3}ε{12}", "3.000000ε13");
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.86: ordinal levels follow one definition
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.86: order and definition of ordinal levels ===");

@@ -617,7 +617,9 @@ function ordinalPosition(num) {
     let rows = num.array.slice(1).filter(r => r.length > 2).map(r => ({ n: r[0], A: r.slice(1) })).reverse()
     if (rows.length > 0) return { layer: num.layer, index: levelIndex(rows, num.array[0], finiteRows, Infinity) }
     if (num.layer === 0) return null
-    return { layer: num.layer, index: finiteLevel(num.array[0], finiteRows) }
+    // 10{n}10 for a whole n past 10 is still below 10{ω+1}10 (levelIndex() does the same one power up)
+    let level = finiteLevel(num.array[0], finiteRows)
+    return { layer: num.layer, index: level <= 10 ? level : 10 + 0.01 * (level - 10) / (level + 90) }
 }
 
 function levelLetter(A) {
@@ -941,6 +943,14 @@ function formatCore(num, precision=3, small=false) {
     return formatR0AsChain(r0.slice(0), sciPrecision)
 }
 
+// αεβ (README): the level is a tower of β ω's topped by α, 10{ω^ω^...^ω^α}10 with β ω's, so 2ε5 is %Aa2.
+// By αεβ = ε(β + log10 α), as for F with tens, εx is 10{ω^^x}10 for a real height x.
+function epsilonText(num) {
+    let at = ordinalPosition(num), alpha = Math.max(1, at.index), beta = at.layer
+    while (alpha >= 10) { alpha = Math.log10(alpha); beta++ }
+    return regularFormat(alpha, FORMAT_OPTIONS.epsilonSignificantDigits | 0) + "ε" + commaFormat(beta)
+}
+
 // ─── Format with Layer (symbol notation) ─────────────────────────
 
 function formatLayer(num, precision, precision2, precision3, precision4) {
@@ -968,19 +978,9 @@ function formatLayer(num, precision, precision2, precision3, precision4) {
         }
     }
 
-    // For layers beyond the explicit symbols, use the ε format: αεβ, ε represents exponent tower layers of ω: αεβ ~ f_ω^ω^...^ω(β ω's)_(α)
-    // This check must come before the compact !Aa form, otherwise ε layers get mis-rendered as "Aa..." (e.g. 1ε500 → "1.000Aa10")
+    // Beyond the explicit symbols: αεβ
     if (num.layer > SYMBOLS.length) {
-        let epsPrecision = FORMAT_OPTIONS.epsilonSignificantDigits | 0
-        if (canCompact && compactBase >= 2 && Math.floor(compactBase) === compactBase) {
-            // Compact Aa form at ε layers folds into one more ε level: layer n + Aa-form ≡ ε(n+1) with mantissa 10^frac(compactBase)
-            let bottom = Math.pow(10, compactBase - Math.floor(compactBase))
-            return regularFormat(bottom, epsPrecision) + "ε" + commaFormat(num.layer + 1)
-        }
-        let innerStr = format(inner, epsPrecision, false)
-        // an inner "!" is one more layer
-        if (innerStr[0] === "!") return innerStr.slice(1) + "ε" + commaFormat(num.layer + 1)
-        return innerStr + "ε" + commaFormat(num.layer)
+        return epsilonText(num)
     }
 
     // ω^ω-family tail-CNF markers (a single Aa row [1,0,1] at a symbol layer):
@@ -1019,7 +1019,7 @@ function formatLayer(num, precision, precision2, precision3, precision4) {
     if (cascadeStr !== null) {
         let body = cascadeStr.slice(1)   // strip the layer-0 "!"
         if (num.layer < SYMBOLS.length) return SYMBOLS[num.layer] + body
-        return body + "ε" + commaFormat(num.layer + 1)
+        return epsilonText(num)
     }
 
     // Compact diagonal: the symbol row [1,0…0,1] with m=compactBase zeros is 10{ω^m}10 — a DIAGONAL letter (A + m a's) at argument 10, with the pure dlsdl α=2·5^f ∈ [2,10) convention.
@@ -1039,7 +1039,7 @@ function formatLayer(num, precision, precision2, precision3, precision4) {
         let body = regularFormat(1, precision4) + letterName(mInt) +
                    formatR0Arg(10, precision4)
         if (total <= SYMBOLS.length) return SYMBOLS[total - 1] + body
-        return body + "ε" + commaFormat(total)
+        return epsilonText(num)
     }
 
     // For !, @, #, $, %, &, ~, <, >, ? symbols: prefix the symbol.
@@ -1048,7 +1048,7 @@ function formatLayer(num, precision, precision2, precision3, precision4) {
     if (innerStr.length > 1 && SYMBOLS.indexOf(innerStr[0]) >= 0) {
         let total = num.layer + 1
         if (total <= SYMBOLS.length) return SYMBOLS[total - 1] + innerStr.slice(1)
-        return innerStr.slice(1) + "ε" + commaFormat(total)
+        return epsilonText(num)
     }
     return sym + innerStr
 }
