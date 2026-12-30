@@ -6311,6 +6311,26 @@ console.log("\n=== G10.86: order and definition of ordinal levels ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.88: format() keeps the fraction past z and at large heights
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.88: fractions past ω+25 and at heights in the millions ===");
+(function () {
+  function level(coeffs, y) { return MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum(y), coeffs); }
+  // 10{ω+198}2 to 10{ω+198}9 were all "2.000Ba198"
+  checkFormat("G10.88 10{ω+198}2.5", level([198, 1], 2.5), "2.500Ba197");
+  checkFormat("G10.88 10{ω+198}5", level([198, 1], 5), "5.000Ba197");
+  checkFormat("G10.88 10{ω+198}10", level([198, 1], 10), "2.000Ba198");
+  checkFormat("G10.88 Ba198.5", "Ba198.5", "4.472Ba198");
+  checkFormat("G10.88 10{ω3+100}5", level([100, 3], 5), "5.000Da99");
+  var texts = {}, count = 0;
+  for (var k = 26; k <= 60; k++) [2.5, 3, 5, 9].forEach(function (y) { texts[format(level([k, 1], y))] = 1; count++; });
+  checkBool("G10.88 different values between ω+26 and ω+60 have different texts", Object.keys(texts).length === count, true);
+  // the search for the argument stopped 0.001 short
+  checkFormat("G10.88 10^^999999998.99999", MetaNum(10).tetr(999999998.99999), "1.000F999,999,999");
+  checkFormat("G10.88 10^^99999999.7", MetaNum(10).tetr(99999999.7), "5.012F99,999,999");
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.66: lambertw of negative and tiny values
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.66: lambertw of negative and tiny values ===");

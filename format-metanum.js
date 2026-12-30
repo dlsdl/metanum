@@ -645,6 +645,20 @@ function nextLetterText(A, rows, r0, finiteRows, precision) {
         : regularFormat(2, precision) + levelLetter(limit) + commaFormat(A[0] + 1)
 }
 
+// A level with a coefficient past z has no letter, but it is a step on the way to the next letter that ends in "a":
+// ω+198.3 is Ba at 198.3, ω²+ω·30+4 is Baa at 30.4. Null where that letter is past Z too.
+function pastAlphabet(A, rows, r0, finiteRows, precision) {
+    let i = A.length - 1
+    while (i >= 0 && A[i] <= (i === A.length - 1 ? 26 : 25)) i--
+    if (i < 0) return null
+    let h = letterArgument([(A[0] || 0) + 1].concat(A.slice(1)), rows, r0, finiteRows)
+    let x = Math.min(1 - 1e-9, Math.log(Math.max(h, 2) / 2) / Math.log(5))
+    for (let k = 0; k <= i; k++) x = A[k] + (k ? Math.min(9.999999, x) / 10 : x)
+    let limit = A.map((c, k) => k > i ? c : 0)
+    limit[i + 1] = (limit[i + 1] || 0) + 1
+    return levelHasLetter(limit) ? letterText(limit, x, precision) : null
+}
+
 // Text for a value with ordinal rows, or null where the forms below formatOrdinal apply: a letter on a plain
 // number, repeated up to the threshold, already is its own definition.
 function ordinalText(r0, finiteRows, ordinalRows, precision) {
@@ -658,7 +672,7 @@ function ordinalText(r0, finiteRows, ordinalRows, precision) {
     // (names of more than ten letters are past what letterName can count)
     if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10) return null
     if (!levelHasLetter(top.A)) {
-        if (top.A.length <= Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0)) return null
+        if (top.A.length <= Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0)) return pastAlphabet(top.A, rows, r0, finiteRows, precision)
         // Too long for letters: "!" adds one ω^ to the level, so 10{ω^x}10 is "!" and 10{x}10
         let x = Math.log10(levelIndex(rows, r0, finiteRows, Infinity)), n = Math.floor(x + 1e-12)
         return "!" + ensureBinaryForm(format(MetaNum(10).arrow(n + 1)(2 * Math.pow(5, Math.max(0, x - n))), precision), precision)
@@ -676,7 +690,10 @@ function ordinalText(r0, finiteRows, ordinalRows, precision) {
     }
     // the rest in one kind of letter
     let next = rest[0]
-    if (!levelHasLetter(next.A)) return null
+    if (!levelHasLetter(next.A)) {
+        let tail = pastAlphabet(next.A, rest, r0, finiteRows, precision)
+        return tail && prefix + tail
+    }
     if (rest.length === 1 && plain && !above(next.A, rest)) {
         return prefix + levelLetter(next.A).repeat(next.n - 1) + letterText(next.A, r0[0], precision)
     }
@@ -1109,8 +1126,8 @@ function gammaArgOf(v, level, iters) {
         hi *= 2
         if (++guard > 200) return null
     }
-    // bisect the fractional part
-    for (let i = 0; i < iters; i++) {
+    // bisect the fractional part (40 halvings leave 0.001 at F999,999,999)
+    for (let i = 0; i < Math.max(iters, 60) && hi - lo > 2e-16 * hi; i++) {
         let mid = (lo + hi) / 2
         if (G(mid).lt(v)) lo = mid; else hi = mid
         if (hi - lo < 1e-12) break
