@@ -1037,6 +1037,13 @@ function diagonalMantissa(letter, mantissa) {
     return mantVal
 }
 
+// (10{L})^n (b) with b in [1, 10) is b·Γ·n for the letter Γ of level L + 1, by αΓβ = Γ(β + log α):
+// K applied twice to 2.376 is "2.376L2", as E applied three times to 7 is "7F3".
+function polarizedText(pol, precision) {
+    let level = pol.arrows + 1
+    return regularFormat(pol.bottom, letterMantissaPrecision(level)) + letterName(level) + commaFormat(pol.repeation)
+}
+
 // `used` = how many copies of the letter the caller already emitted: an inner level may only promote to the next letter while the total stays within repeatLetterThreshold.
 function formatR0AsChainRaw(r0, precision, used) {
     if (r0.length === 0) r0 = [0]
@@ -1063,8 +1070,8 @@ function formatR0AsChainRaw(r0, precision, used) {
         while (maxLevel - runLen >= 2 && r0[maxLevel - runLen] === 1) runLen++
     }
 
-    // ≤2-letter-types rule: when the full spelling would use MORE than two letter types, spell only the top two levels' letters and compress everything below into the second letter's binary-canonical form.
-    // 3{9}3 → "L2.376K2",  3{10}3 → "M2.376L2", 4{9}4 → "LLK3.550K3",  5{9}5 → "LLLKK4.669K4".
+    // ≤2-letter-types rule: when the full spelling would use MORE than two letter types, keep the top letter and write everything below it as one αΓβ (see polarizedText).
+    // 3{9}3 → "L2.376L2",  3{10}3 → "M2.376M2", 4{9}4 → "LL3.550L3",  5{9}5 → "LLL4.669L4".
     // A top count ≥ repeatLetterThreshold+1 carries to the next single letter (6{9}6 → "5.760M5").
     if (maxLevel >= 2 && maxLevel <= 22 && count <= effThreshold) {
         let spellTypes = 0
@@ -1084,10 +1091,7 @@ function formatR0AsChainRaw(r0, precision, used) {
                     let pol = polarizeFiniteChain(restR0, null)
                     if (pol && pol.arrows === second && isFinite(pol.bottom) &&
                         pol.bottom >= 1 && isFinite(pol.repeation)) {
-                        let prefix = letterName(maxLevel).repeat(count) +
-                                     letterName(second).repeat(Math.max(c2 - 1, 0))
-                        return prefix + regularFormat(pol.bottom, precision) +
-                               letterName(second) + commaFormat(pol.repeation)
+                        return letterName(maxLevel).repeat(count) + polarizedText(pol, precision)
                     }
                 }
             }
@@ -1216,9 +1220,8 @@ function formatR0AsChainRaw(r0, precision, used) {
                     return letterName(maxLevel) + formatGammaBinary(bx, innerTop, precision)
                 }
                 let pol2 = polarizeFiniteChain(innerR0, null)
-                if (pol2 && pol2.arrows >= 2 && pol2.arrows <= 22) {
-                    let aStr = regularFormat(Math.max(pol2.bottom, 1.0001), precision)
-                    return letterName(maxLevel) + aStr + letterName(pol2.arrows) + commaFormat(pol2.repeation)
+                if (pol2 && pol2.arrows >= 2 && pol2.arrows <= 21) {
+                    return letterName(maxLevel) + polarizedText(pol2, precision)
                 }
                 // polarize reached the multi-letter region: Aa-diagonal form
                 if (pol2 && pol2.arrows >= 23) {
@@ -1352,6 +1355,7 @@ function formatSingleLetterType(num, precision) {
 function ensureBinaryForm(s, precision) {
     if (!s) return s
     if (/\d\.\d/.test(s)) return s
+    if (/[A-Z]\d+E/.test(s)) return s          // the mantissa of a large exponent has no decimals: ZZZ1E32,280,688
     let m = String(s).match(/^([!@#$%&~?]*)((?:[A-Z][a-z]*)+)([\d,][\d,]*.*)$/)
     if (m) return m[1] + regularFormat(1, precision) + m[2] + m[3]
     // symbol + integer mantissa + letter run ("!Aa1,000" → "!2.000Aa1,000")
@@ -1382,12 +1386,6 @@ function singleLetterBody(v, precision, depth) {
         if (!multiCol && top >= 1 && cnt >= 1 && Math.abs(r0c[top] - cnt) < 1e-9 &&
             isFinite(b) && b >= 1 && b < sciBound) {
             let lv2 = top, rep2 = cnt
-            if (rep2 > T) {
-                for (let k = lv2 + 1; k <= 22; k++) {
-                    let rk = (lv2 * rep2) / k, rkI = Math.round(rk)
-                    if (Math.abs(rk - rkI) < 1e-9 && rkI >= 1 && rkI <= T) { lv2 = k; rep2 = rkI; break }
-                }
-            }
             if (rep2 <= T) {
                 let beta2 = Math.floor(b + 1e-12), frac2 = b - beta2
                 let alpha2 = Math.pow(10, frac2)
@@ -1417,18 +1415,8 @@ function singleLetterBody(v, precision, depth) {
             return regularFormat(pair.mant, precision) + "Aa" + commaFormat(pair.beta)
         }
         if (L >= 1) {
-            // one letter op = E^L, so the whole chain is E^(L·reps)(bottom). Pick the first letter level k whose repeat count fits the budget (README rule (3): the first letter in order wins).
-            let eCount = L * reps
-            let useL = L, useReps = reps
-            if (reps > T) {
-                for (let k = L + 1; k <= 22; k++) {
-                    let rk = eCount / k
-                    let rkInt = Math.round(rk)
-                    if (Math.abs(rk - rkInt) < 1e-9 && rkInt >= 1 && rkInt <= T) {
-                        useL = k; useReps = rkInt; break
-                    }
-                }
-            }
+            // More repeats than the budget allows are one application of the next letter: FFFF7 is "7.000G4".
+            if (reps > T && L <= 21 && pol.bottom >= 1 && pol.bottom < 10) return polarizedText(pol, precision)
             let renderStructural = function (lv, rp) {
                 let letter = letterName(lv)
                 let b = pol.bottom
@@ -1440,9 +1428,8 @@ function singleLetterBody(v, precision, depth) {
                 return letter.repeat(Math.max(rp - 1, 0)) +
                        regularFormat(alpha, precision) + letter + formatR0Arg(beta, precision)
             }
-            // clean promotion inside the budget wins
-            if (useReps <= T) return renderStructural(useL, useReps)
-            // no clean promotion: prefer the ordinary display when it is already single-typed
+            if (reps <= T) return renderStructural(L, reps)
+            // prefer the ordinary display when it is already single-typed
             let own = null
             if (singleDepth < 2) {
                 singleDepth++
@@ -1450,7 +1437,7 @@ function singleLetterBody(v, precision, depth) {
                 finally { singleDepth-- }
                 if (own && distinctLetterTypes(own).length <= 1) return own
             }
-            if (useReps <= 64) return renderStructural(useL, useReps)
+            if (reps <= 64) return renderStructural(L, reps)
             return own || formatCore(v, precision)
         }
     }
@@ -1561,8 +1548,8 @@ function binaryLetterCanonical(v, precision, raw) {
 // finite-row chain display (≤2-letter-types rules): r0 cols + [count, level] rows form one hyperoperation cascade.
 // top level ≥ 23 (Aa region): the αAaβ diagonal from polarizeFiniteChain, mantissa normalized into [1,10) carrying decades into β:
 // 3{24}3 → "2.376Aa23", 3{100}3 → "2.376Aa99", 10{10000}10 → "2.000Aa10,000".
-// top level ≤ 22 (single letters): the structural two-letter form Γ_top×c₁ + Γ_second×(c₂−1) + bottom + Γ_second + repeation:
-// 3{22}3 → "Y2.376X2", 3{23}3 → "Z2.376Y2".
+// top level ≤ 22 (single letters): Γ_top×c₁, then the rest as one αΓβ (polarizedText):
+// 3{22}3 → "Y2.376Y2", 3{23}3 → "Z2.376Z2".
 // c₁ ≥ repeatLetterThreshold+1 carries to the next single letter.
 function formatFiniteRowChain(r0, finiteRows, precision) {
     function levelCount(lv) {
@@ -1635,9 +1622,7 @@ function formatFiniteRowChain(r0, finiteRows, precision) {
         }
         let pol = polarizeFiniteChain(restR0, restRows)
         if (pol && pol.arrows === secondLv && isFinite(pol.bottom) && pol.bottom >= 1) {
-            let prefix = letterName(topLv).repeat(Math.min(c1, effThreshold)) +
-                         letterName(secondLv).repeat(Math.max(c2 - 1, 0))
-            return prefix + regularFormat(pol.bottom, precision) + letterName(secondLv) + commaFormat(pol.repeation)
+            return letterName(topLv).repeat(Math.min(c1, effThreshold)) + polarizedText(pol, precision)
         }
         // low levels: engine-curve bisect at the second letter
         if (secondLv <= 19) {
