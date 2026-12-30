@@ -5216,6 +5216,25 @@ console.log("\n=== G10.49 2{k}2 = 4 ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.83: exact roots and logs, division, and the edges of gamma and ssqrt
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.83: exact roots and logs, division, and the edges of gamma and ssqrt ===");
+(function () {
+  checkBool("G10.83 cbrt of 2^3..100^3 is exact", [64, 125, 216, 343, 1e6].every(function (c) { return MetaNum(c).cbrt().toNumber() === Math.round(Math.cbrt(c)); }), true);
+  checkBool("G10.83 log_10(1000) is 3, log_5(125) is 3", MetaNum(1000).log(10).toNumber() === 3 && MetaNum(125).log(5).toNumber() === 3, true);
+  checkBool("G10.83 a root that is not whole is left alone", MetaNum(65).cbrt().toNumber() === Math.pow(65, 1 / 3), true);
+  checkBool("G10.83 (-8)^(-1/3)", MetaNum(-8).root(-3).toNumber() === -0.5, true);
+  checkBool("G10.83 a negative base has no log", MetaNum(8).log(-2).isNaN(), true);
+  checkBool("G10.83 1.0000000005e20 / 1e20 is not 1", MetaNum(1.0000000005e20).div(1e20).gt(1), true);
+  checkBool("G10.83 3e20 / 1e20 is 3", MetaNum(3e20).div(1e20).toNumber() === 3, true);
+  checkBool("G10.83 gamma(x) is 1/x near 0", MetaNum(1e-17).gamma().div(1e17).sub(1).abs().lt(1e-9), true);
+  var s = MetaNum(0.8).ssqrt().toNumber();
+  checkBool("G10.83 ssqrt(0.8)^ssqrt(0.8) is 0.8", Math.abs(Math.pow(s, s) - 0.8) < 1e-12, true);
+  checkBool("G10.83 t^t is never 0.5", MetaNum(0.5).ssqrt().isNaN(), true);
+  checkBool("G10.83 min and max with NaN", MetaNum(NaN).min(5).isNaN() && MetaNum(5).min(NaN).isNaN() && MetaNum(NaN).max(5).isNaN(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.75: mod() of large dividends and small divisors
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.75: mod() of large dividends and small divisors ===");

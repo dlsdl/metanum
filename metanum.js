@@ -790,14 +790,16 @@
   };
 
   P.minimum = P.min = function (other) {
-    return this.lt(other) ? this.clone() : new MetaNum(other);
+    other = new MetaNum(other);
+    return this.isNaN() || this.lt(other) ? this.clone() : other;
   };
   Q.minimum = Q.min = function (x, y) {
     return new MetaNum(x).min(y);
   };
 
   P.maximum = P.max = function (other) {
-    return this.gt(other) ? this.clone() : new MetaNum(other);
+    other = new MetaNum(other);
+    return this.isNaN() || this.gt(other) ? this.clone() : other;
   };
   Q.maximum = Q.max = function (x, y) {
     return new MetaNum(x).max(y);
@@ -1535,8 +1537,9 @@
             if (diffE === 0) return makeRaw([[1]], 1, 0);
             if (diffE > 0 && diffE < MAX_E) {
               var qv = Math.pow(10, diffE);
-              var qf = Math.floor(qv);
-              if (qv - qf < 1e-9) qv = qf;
+              // the exponents are doubles, which leaves this much doubt in the quotient
+              var qf = Math.round(qv);
+              if (Math.abs(qv - qf) < qv * (1 + eA) * 1e-15) qv = qf;
               return makeRaw([[qv]], 1, 0);
             }
             return makeFromPositiveExp(diffE, false);
@@ -1723,6 +1726,12 @@
     return new MetaNum(x).sqrt();
   };
 
+  // The whole number next to v where it is the exact answer (64^(1/3) is 3.9999999999999996)
+  function nearestExact(v, isExact) {
+    var whole = Math.round(v);
+    return Math.abs(v - whole) < 1e-12 * Math.abs(whole) && isExact(whole) ? whole : v;
+  }
+
   P.cubeRoot = P.cbrt = function () {
     return this.root(3);
   };
@@ -1737,7 +1746,7 @@
     if (x.isInfinite()) return x;
     if (other.eq(MetaNum.ZERO)) return MetaNum.POSITIVE_INFINITY.clone();
     if (x.sign === -1 || x.sign === -2) {
-      if (other.mod(2).eq(MetaNum.ONE)) return x.abs().root(other).neg();
+      if (other.abs().mod(2).eq(MetaNum.ONE)) return x.abs().root(other).neg();
       return MetaNum.NaN.clone();
     }
     // A negative degree is the reciprocal of the positive one (root(16, -2) = 1/4).
@@ -1747,7 +1756,10 @@
       // sqrt(0.25) must read 0.25, not the stored 4 (which gave 2).
       var plainRoot = Math.pow(magnitudeOf(x), 1 / magnitudeOf(other));
       // outside the normal double range (root(1e300, 0.5) = 1e600): pow() below
-      if (isFinite(plainRoot) && plainRoot >= 2.2250738585072014e-308) return new MetaNum(plainRoot);
+      if (isFinite(plainRoot) && plainRoot >= 2.2250738585072014e-308) {
+        var radicand = magnitudeOf(x), degree = magnitudeOf(other);
+        return new MetaNum(nearestExact(plainRoot, function (w) { return Math.pow(w, degree) === radicand; }));
+      }
     }
     // A sub-unit x stores its reciprocal, in E-form past 2^53 (1e-20 is
     // [[20, 1]] sign 2).  root(1/v) = 1/root(v); the row arithmetic below
@@ -1866,11 +1878,12 @@
     var x = this.clone();
     if (x.isNaN() || x.sign === -1 || x.sign === -2) return MetaNum.NaN.clone();
     base = new MetaNum(base);
-    if (base.isNaN() || base.eq(MetaNum.ZERO) || base.eq(MetaNum.ONE)) return MetaNum.NaN.clone();
+    if (base.isNaN() || base.sign === -1 || base.sign === -2 || base.eq(MetaNum.ZERO) || base.eq(MetaNum.ONE)) return MetaNum.NaN.clone();
     if (x.eq(MetaNum.ZERO)) return MetaNum.NEGATIVE_INFINITY.clone();
     if (x.eq(MetaNum.ONE)) return MetaNum.ZERO.clone();
     if (isNumeric(x) && isNumeric(base)) {
-      var lv = Math.log(magnitudeOf(x)) / Math.log(magnitudeOf(base));
+      var antilog = magnitudeOf(x), logOf = magnitudeOf(base);
+      var lv = nearestExact(Math.log(antilog) / Math.log(logOf), function (w) { return Math.pow(logOf, w) === antilog; });
       if (Number.isFinite(lv)) return new MetaNum(lv);
     }
     return x.log10().div(base.log10());
@@ -1944,6 +1957,7 @@
   P.gamma = function () {
     if (this.sign === -1 || this.sign === -2) return MetaNum.NaN.clone();
     if (this.isNaN() || this.isInfinite()) return this.clone();
+    if (this.lt(1e-15) && !isZeroFast(this)) return this.rec();       // 1/x - 0.577...
     if (isSimple(this)) {
       var n = magnitudeOf(this);   // sub-unit r0 holds the reciprocal
       if (Number.isInteger(n) && n >= 0 && n <= 100) {
@@ -2293,7 +2307,8 @@
     if (this.eq(MetaNum.ONE)) return MetaNum.ONE.clone();
     if (isSimple(this)) {
       var v = magnitudeOf(this);
-      if (v > 0 && v < 1) return new MetaNum(v);
+      // t^t is never below e^(-1/e) = 0.6922; from there to 1 the answer is the t >= 1/e
+      if (v < 0.6922006275553463) return MetaNum.NaN.clone();
       try {
         var w = f_lambertw(Math.log(v));
         if (Number.isFinite(w)) return new MetaNum(Math.exp(w));
