@@ -1629,10 +1629,18 @@
       return MetaNum.NaN.clone();
     }
     if (isZeroFast(other)) return makeRaw([[1]], 1, 0);
-    if (isZeroFast(this)) return makeRaw([[0]], 1, 0);
+    if (isZeroFast(this)) {
+      return other.sign === -1 || other.sign === -2 ? MetaNum.POSITIVE_INFINITY.clone() : makeRaw([[0]], 1, 0);
+    }
     if (isOneFast(this)) return makeRaw([[1]], 1, 0);
     if (isOneFast(other)) return this.clone();
-    if (isInfFast(this) || isInfFast(other)) return this.clone();
+    // Infinite operands; the base is positive here. This returned the base
+    // whatever the exponent was: 10^Infinity = 10, 0.5^Infinity = 0.5.
+    if (isInfFast(this) || isInfFast(other)) {
+      var negExp = other.sign === -1 || other.sign === -2;
+      var grows = isInfFast(this) || this.gt(MetaNum.ONE);
+      return grows !== negExp ? MetaNum.POSITIVE_INFINITY.clone() : makeRaw([[0]], 1, 0);
+    }
 
     // Fast path: 10^other for positive non-small other
     if (isTenFast(this) && other.sign === 1) {

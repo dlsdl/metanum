@@ -5002,6 +5002,19 @@ console.log("\n=== G10.45 elementary operations on 10{k}h (k >= 3) and roots of 
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.74: pow() with an infinite base or exponent, and 0 to a negative power
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.74: pow() with an infinite base or exponent, and 0 to a negative power ===");
+(function () {
+  [[10, Infinity], [1.5, Infinity], [0.5, Infinity], [10, -Infinity], [0.5, -Infinity], [Infinity, 2],
+    [0, -1], [0, -0.5], [0, -Infinity], [0, 2], [Infinity, 0.5], [Infinity, -2], [Infinity, Infinity], [1e300, Infinity]].forEach(function (p) {
+    checkBool("G10.74 " + p[0] + "^" + p[1], MetaNum(p[0]).pow(MetaNum(p[1])).toNumber(), Math.pow(p[0], p[1]));
+  });
+  checkBool("G10.74 MetaNum.pow(10, Infinity)", MetaNum.pow(10, Infinity).toNumber(), Infinity);
+  checkBool("G10.74 (10^^5)^Infinity", MetaNum("F5").pow(Infinity).toNumber(), Infinity);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.36 Issue #36: fact / gamma log-domain evaluation for huge arguments
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.36 Issue #36: factorial/gamma log-domain evaluation ===");
