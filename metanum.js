@@ -6359,15 +6359,30 @@
     if (x.sign === -1 || x.sign === -2 || other.sign === -1 || other.sign === -2) return MetaNum.ZERO.clone();
     if (other.eq(MetaNum.ZERO) || x.eq(other)) return MetaNum.ONE.clone();
     if (x.lt(other)) return MetaNum.ZERO.clone();
-    if (isSimple(x) && isSimple(other) && Number.isInteger(x.array[0][0]) && Number.isInteger(other.array[0][0]) &&
-        x.array[0][0] >= 0 && other.array[0][0] >= 0 && x.array[0][0] <= 1000 && other.array[0][0] <= 1000) {
-      var n = x.array[0][0];
-      var k = other.array[0][0];
+    // n(n-1)…(n-k+1) / k! as a product while k or n-k is small. The factorials
+    // below have more digits than a double holds and cancel to nothing for a
+    // large n: choose(1e15, 1) was 1.
+    var n = x.toNumber(), k = other.toNumber();
+    if (isFinite(n) && Number.isInteger(n) && Number.isInteger(k)) {
       if (k > n - k) k = n - k;
-      var result = 1;
-      for (var i = 0; i < k; i++) result = result * (n - i) / (i + 1);
-      return new MetaNum(result);
+      if (k === 0) return MetaNum.ONE.clone();
+      if (k <= 1000) {
+        var result = 1, log = 0;
+        for (var i = 0; i < k; i++) {
+          result = result * (n - i) / (i + 1);
+          if (result > 1e290 / n) { log += Math.log10(result); result = 1; }
+        }
+        return log === 0 ? new MetaNum(result) : MetaNum.TEN.pow(log + Math.log10(result));
+      }
+      // Stirling's series for the three factorials, with the large terms that
+      // cancel taken out: ln C = k ln(n/k) - (n-k) ln(1 - k/n) + ...
+      var rest = n - k;
+      var lnC = k * Math.log(n / k) - rest * Math.log1p(-k / n) +
+        0.5 * (Math.log(n / rest) - Math.log(2 * Math.PI) - Math.log(k)) + (1 / n - 1 / k - 1 / rest) / 12;
+      return MetaNum.TEN.pow(lnC * Math.LOG10E);
     }
+    // past the double range n - i is n: n^k / k!
+    if (!isFinite(n) && isFinite(k)) return x.pow(k).div(other.fact());
     return x.fact().div(other.fact().mul(x.sub(other).fact()));
   };
   Q.choose = function (x, y) {

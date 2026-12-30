@@ -5084,6 +5084,34 @@ console.log("\n=== G10.36 Issue #36: factorial/gamma log-domain evaluation ===")
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.76: choose() with a large n, and k below 1
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.76: choose() with a large n, and k below 1 ===");
+(function () {
+  function rel(name, v, want) { checkBool("G10.76 " + name, Math.abs(v.toNumber() / want - 1) < 1e-12, true); }
+  rel("choose(1e15, 1)", MetaNum(1e15).choose(1), 1e15);
+  rel("choose(1e20, 2)", MetaNum("1e20").choose(2), 5e39);
+  rel("choose(1e6, 2)", MetaNum(1e6).choose(2), 499999500000);
+  rel("choose(1e6, 999998) = choose(1e6, 2)", MetaNum(1e6).choose(999998), 499999500000);
+  rel("choose(52, 5) (unchanged)", MetaNum(52).choose(5), 2598960);
+  rel("choose(1000, 500) (unchanged)", MetaNum(1000).choose(500), 2.702882409454366e299);
+  checkBool("G10.76 choose(1e400, 1)", MetaNum("1e400").choose(1).eq(MetaNum("1e400")), true);
+  checkBool("G10.76 choose(1e400, 2) = 1e800 / 2", Math.abs(MetaNum("1e400").choose(2).log10().toNumber() - (800 - Math.log10(2))) < 1e-9, true);
+  // true value 10^12444.394; 1000 and 1001 used to be computed in two ways that disagreed
+  checkBool("G10.76 choose(1e15, 1001)", Math.abs(MetaNum(1e15).choose(1001).log10().toNumber() - 12444.394) < 1e-2, true);
+  checkBool("G10.76 choose(1e15, k) grows across k = 1000", MetaNum(1e15).choose(999).lt(MetaNum(1e15).choose(1000)) &&
+    MetaNum(1e15).choose(1000).lt(MetaNum(1e15).choose(1001)) && MetaNum(1e15).choose(1001).lt(MetaNum(1e15).choose(1e6)), true);
+  checkBool("G10.76 choose(4000, 2000) against the product", Math.abs(MetaNum(4000).choose(2000).log10().toNumber() - (function () {
+    var l = 0; for (var i = 0; i < 2000; i++) l += Math.log10((4000 - i) / (i + 1)); return l; })()) < 1e-8, true);
+  // a k near the end of the double range: log10 C(n, n/2) = n log10(2)
+  checkBool("G10.76 choose(1.6e308, 8e307)", Math.abs(MetaNum(1.6e308).choose(8e307).log10().div(1.6e308).toNumber() - Math.log10(2)) < 1e-9, true);
+  // 5! / (0.5! 4.5!): 0.5 was read as its stored reciprocal, 2
+  checkBool("G10.76 choose(5, 0.5)", Math.abs(MetaNum(5).choose(0.5).toNumber() - 2.58692) < 1e-4, true);
+  // log10 choose(1e6, 1000) = 3432.3 from lgamma
+  checkBool("G10.76 choose(1e6, 1000) past the double range", Math.abs(MetaNum(1e6).choose(1000).log10().toNumber() - 3432.17839) < 1e-3, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.49 2{k}2 = 4 for every k (stack overflow from about k = 5000)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.49 2{k}2 = 4 ===");
