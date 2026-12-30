@@ -5996,6 +5996,19 @@ console.log("\n=== G10.67: comparisons with a tolerance ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.80: fromString() and fromNumber() of values below 1
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.80: fromString() and fromNumber() store values below 1 like the constructor ===");
+(function () {
+  [0.5, 0.1, 1e-10, 1e-20, 1e-300, -0.5, -1e-20].forEach(function (x) {
+    [["fromString", MetaNum.fromString(String(x))], ["fromNumber", MetaNum.fromNumber(x)]].forEach(function (p) {
+      checkBool("G10.80 " + p[0] + "(" + x + ")", p[1].eq(MetaNum(x)) && JSON.stringify(p[1]) === JSON.stringify(MetaNum(x)), true);
+    });
+  });
+  checkBool("G10.80 fromString(1e-20) < 1e-19", MetaNum.fromString("1e-20").lt(MetaNum(1e-19)), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.58: x.format() under Node without a global MetaNum
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
