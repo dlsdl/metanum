@@ -2815,7 +2815,7 @@
 
   // x{level}z from the definition, for a plain base x > 1 and a plain height:
   //   x{L}h = x^h for 0 <= h <= 1,  x{L}(n+h) = (x{L-1})^n (x^h).
-  // Returns a double while the value is below 1e10, a MetaNum above. Applications
+  // Returns a double while the value is a plain number (up to 2^53), a MetaNum above. Applications
   // of x{level-1} left over on a large value are a count at that level, so one pass
   // down the levels is enough. `rows` is how many such counts wait above this
   // call: past the array's capacity only the size order matters, and 10 stands
@@ -2824,7 +2824,7 @@
     for (;;) {
       if (level === 1) {
         var power = Math.pow(x, z);
-        return power < 1e10 ? power : t.pow(z);
+        return power <= MAX_SAFE_INTEGER ? power : t.pow(z);
       }
       if (rows > MetaNum.maxRows && level > MetaNum.maxCols) return MetaNum(10);
       var n = Math.max(Math.ceil(z) - 2, 0), first = z, l = level, value = null, settled = false;
@@ -2838,7 +2838,7 @@
       }
       if (settled || l === 1 || z <= 1) {
         value = Math.pow(x, z);
-        if (value >= 1e10) value = t.pow(z);
+        if (value > MAX_SAFE_INTEGER) value = t.pow(z);
       } else if (n > 0) value = plainArrow(t, x, l, z, rows + 1);
       else { level = l; continue; }
       if (n === 0) return value;
@@ -2846,7 +2846,7 @@
       for (; n > 1 && typeof value === "number"; n--) {
         value = nearWhole(value);
         var up = plainArrow(t, x, level - 1, value, rows + 1);
-        if (up === value) return value;
+        if (typeof up === "number" && up <= value) return value;       // settled
         value = up;
       }
       if (typeof value !== "number") {
@@ -2965,7 +2965,10 @@
           // 大于 target），会错误收敛到 0 附近。此时锚点应为 1（self{lev1}1
           // = self），直接返回 1 而非进入二分。
           var theta0;
-          if (target.eq(self)) {
+          if (nLev.gte(MetaNum.ONE) && isNumeric(self) && isNumeric(other) && self.gt(MetaNum.ONE) && other.gt(MetaNum.ONE) && other.lte(self)) {
+            // x{n+1}(1+h) = x{n}(x^h), so x{n+1}θ0 = x{n}y at θ0 = 1 + log_x(y)
+            theta0 = MetaNum.ONE.add(Math.log(other.toNumber()) / Math.log(self.toNumber()));
+          } else if (target.eq(self)) {
             theta0 = MetaNum.ONE.clone();
           } else {
             theta0 = hyperAnchorReal(self, lev1, target);
@@ -4408,7 +4411,9 @@
   //   aperiote(3,0) = 3{0}3 = 9; aperiote(3,1) = 3{1}3 = 27;
   //   aperiote(3,2) = 3{2}3 = 3^^3 = 7625597484987; ...
   P.aperiote = P.aper = P.h10 = function (y) {
-    return this.arrow(y)(y);
+    // (the function the levels above this one are built on, so that they compose exactly)
+    var direct = Q._plainOrdinal(this, new MetaNum(y), [0, 1]);
+    return direct !== null ? direct : this.arrow(y)(y);
   };
   Q.aperiote = Q.aper = Q.h10 = function (x, y) {
     return new MetaNum(x).aperiote(y);
@@ -4717,6 +4722,7 @@
   // and the first (smallest kept) ordinal row's count increments by 1 —
   // marking that the exact expansion was truncated to its largest ordinals.
   Q._applyExpansionTruncation = function (x) {
+    if (x._counted) return x;
     x = x.normalize();
     var maxOrdinalRows = MetaNum.maxRows - 1;
     if (x.array.length >= 2 && x.array.length - 1 >= maxOrdinalRows) {
@@ -4824,14 +4830,176 @@
   // iterations). `row` is the marker row of α at the given `layer`.
   Q._ordinalOperandOp = function (y, layer, row) {
     var v = y.clone();
-    if (v.layer < layer) v.layer = layer;
+    if (v.layer < layer) {
+      if (v.array.length > 1) v.array = [[10]];
+      v.layer = layer;
+    }
     var bt = trimCoeffs((row || []).slice(1));
     var k = (row && row[0] > 0) ? row[0] : 1;
     if (bt.length === 0) return v.normalize();
     return Q._applyOrdinalRows(v, bt, k).normalize();
   };
 
+  // x{α}z for a plain base 1 < x < 1e10, a plain operand z > 0 and a level α with an ω-part, from the
+  // definition (README, "extended arrow operation"):
+  //   x{α}h = x^h for h <= 1,   x{α+1}(n+h) = (x{α})^n (x^h),   x{λ}z = x{λ[z]}z for a limit λ
+  // and between whole levels, as in arrow(), x{γ+f}z = x{γ+1}θ with θ = θ0 (z/θ0)^f and x{γ+1}θ0 = x{γ}z:
+  // θ0 = 1 + log_x z, which is 2 for z = x. Like plainArrow it returns a double while the value is small and a MetaNum with
+  // rows [count, level] after that; `rows` counts the rows that wait above this call.
+  function plainOrdinal(t, x, level, z, rows) {
+    // Small values of small bases are asked for again and again on the way down
+    if (rows === 0) { smallResults = Object.create(null); ordinalSteps = 0; }
+    var key = x < 3 && rows > 0 ? level.join() + "|" + z : null;
+    if (key !== null && smallResults[key] !== undefined) return smallResults[key];
+    var result = plainOrdinalValue(t, x, level.slice(), z, rows);
+    if (key !== null && typeof result === "number") smallResults[key] = result;
+    return result;
+  }
+  var smallResults = {}, ordinalSteps = 0;
+  // n more applications of a level that is at least the highest one in v
+  function countOnTop(v, n, level) {
+    var last = v.array[v.array.length - 1];
+    if (v.array.length > 1 && last.length === level.length + 1 && last.slice(1).join() === level.join()) last[0] = Math.min(last[0] + n, MAX_SAFE_INTEGER);
+    else v.array.push([Math.min(n, MAX_SAFE_INTEGER)].concat(level));
+    return v;
+  }
+  function plainOrdinalValue(t, x, level, z, rows) {
+    var atLimit = [];
+    for (;;) {
+      if (z <= 1) return Math.pow(x, z);
+      if (coeffsHaveFraction(level)) {
+        var split = Q._resolveFracLevel(level, z);
+        level = split.ord;
+        if (split.frac > 0) {
+          if (!coeffsHaveOmegaPart(level)) {
+            var whole = level[0] || 0;
+            if (whole < 1) {
+              var product = t.arrow(whole + split.frac)(z);
+              return isNumeric(product) ? product.toNumber() : product;
+            }
+            var from = 1 + operandAt(t, x, whole + 1, z);
+            z = from * Math.pow(z / from, split.frac);
+            level = [whole + 1];
+            continue;
+          }
+          var above = level.slice();
+          above[0] = (above[0] || 0) + 1;
+          if (z <= x) {
+            var start = 1 + Math.log(z) / Math.log(x);
+            z = start * Math.pow(z / start, split.frac);
+            level = above;
+            continue;
+          }
+          // Past x, θ0 is just above 2. With one application taken off, x{γ+1}θ = x{γ}(x{γ+1}(θ-1)),
+          // what is inside has to be at least z.
+          var inside = plainOrdinal(t, x, above, 2 * Math.pow(z / 2, split.frac) - 1, rows + 1);
+          if (typeof inside !== "number") {
+            return countOnTop(inside, 1, level);
+          }
+          z = Math.max(z, inside);
+          continue;
+        }
+      }
+      if (!coeffsHaveOmegaPart(level)) {
+        var finite = level[0] || 0;
+        var low = finite > 0 && (finite >= MetaNum.maxCols || x < 3) ? plainArrow(t, x, finite, z, rows) : t.arrow(finite)(z);
+        return typeof low !== "number" && isNumeric(low) ? low.toNumber() : low;
+      }
+      // (twice what the array holds: some of the waiting counts turn out to be for the same level)
+      if (rows > 2 * MetaNum.maxRows) return new MetaNum(10);
+      // A base just above 2 with ω³ or more at a height in the thousands: it does get large, by steps too
+      // small to follow (this ran for minutes)
+      if (++ordinalSteps > 20000 && x > 2) return new MetaNum(10);
+      if (!(level[0] > 0)) {
+        // Near base 2 the operand can come back unchanged after a whole ω^p; then every ω^p below does the same
+        var p = 1;
+        while (!(level[p] > 0)) p++;
+        if (level[p] > 8 && z === atLimit[p]) level[p] = 8;
+        atLimit.length = Math.min(atLimit.length, p);              // (that says nothing about the lower powers)
+        for (var q = atLimit.length; q < p; q++) atLimit[q] = 0;
+        for (q = 1; q < p; q++) atLimit[q] = 0;
+        atLimit[p] = z;
+        level = fsCoeffs(level, z);
+        continue;
+      }
+
+      var n = Math.max(Math.ceil(z) - 2, 0), first = z, at = level.slice(), settled = false, value;
+      z = Number((z - n).toPrecision(15));
+      while (at[0] > 0 && z > 1 && z <= 2 && !settled) {
+        var next = Math.pow(x, Number((z - 1).toPrecision(15)));
+        if (next === z || next === 1) settled = true;            // the same at every level below
+        else at[0]--;
+        z = next;
+      }
+      if (settled || z <= 1) value = Math.pow(x, z);
+      else if (n > 0) value = plainOrdinal(t, x, at, z, rows + 1);
+      else { level = at; continue; }
+      if (n === 0) return value;
+      var below = succCoeffs(level);
+      for (; n > 1 && typeof value === "number"; n--) {
+        value = nearWhole(value);
+        var up = plainOrdinal(t, x, below, value, rows + 1);
+        if (typeof up === "number" && up <= value) return value;       // settled
+        value = up;
+      }
+      if (typeof value !== "number") {
+        return countOnTop(value, n, below);
+      }
+      z = nearWhole(value);
+      // x{α}2 = x{α-1}x repeats itself down to the last few levels above the limit
+      if (settled && z === first) below[0] = Math.min(below[0] || 0, level[0] - at[0] + 2);
+      level = below;
+    }
+  }
+  // w with x{level}w = z for a finite level and a plain z > 1
+  function operandAt(t, x, level, z) {
+    if (z <= x) return Math.log(z) / Math.log(x);
+    var lo = 1, hi = 2, v;
+    // a base below 2 may never get there; more height changes nothing then
+    while (hi < 1000 && typeof (v = plainArrow(t, x, level, hi, 0)) === "number" && v < z) { lo = hi; hi *= 2; }
+    for (var i = 0; i < 50 && hi - lo > 1e-15 * hi; i++) {
+      var mid = (lo + hi) / 2;
+      v = plainArrow(t, x, level, mid, 0);
+      if (typeof v === "number" && v < z) lo = mid; else hi = mid;
+    }
+    return hi;
+  }
+
+  // x{α}y for a level α below ω^ω where x or y has a layer (is past 10{ω^ω}10): the larger of the two,
+  // at this precision. Null for operands without one.
+  function layeredOperand(x, y) {
+    if (x.sign < 0 && !x.isNaN() && !isZeroFast(x)) return MetaNum.NaN.clone();       // as arrow() from level 2 up
+    if (x.layer === 0 && y.layer === 0 || x.isNaN() || y.isNaN() || x.sign < 0 || y.sign < 0) return null;
+    if (y.lte(MetaNum.ONE)) return x.pow(y);
+    if (x.lte(MetaNum.ONE)) return x.eq(MetaNum.ONE) ? MetaNum.ONE.clone() : null;
+    return x.max(y);
+  }
+
+  // The same as a MetaNum, or null for operands the function above does not cover
+  Q._plainOrdinal = function (x, y, coeffs) {
+    if (!isNumeric(x) || x.sign !== 1 || !isNumeric(y) || (y.sign !== 1 && y.sign !== 2)) return null;
+    var xv = x.toNumber(), yv = y.toNumber(), level = trimCoeffs(coeffs.slice());
+    if (!(xv > 1 && xv < 1e10 && yv > 0) || !coeffsHaveOmegaPart(level)) return null;
+    var v = plainOrdinal(x, xv, level, yv, 0);
+    if (typeof v === "number") return new MetaNum(v);
+    // Too many rows: the largest are kept over [10], the lowest of them counting one more for the rest
+    var most = MetaNum.maxRows - 1, r = v.clone();
+    if (r.array.length - 1 >= most) {
+      r.array = [[10]].concat(r.array.slice(r.array.length - most));
+      r.array[1][0] = Math.min(r.array[1][0] + 1, MAX_SAFE_INTEGER);
+    }
+    r = r.normalize();
+    r._counted = true;                          // the lowest row already stands for the dropped ones
+    return r;
+  };
+
   Q._ordinalHyperop = function (x, y, coeffs, depth) {
+    if (depth === undefined) {
+      var tower = layeredOperand(new MetaNum(x), new MetaNum(y));
+      if (tower !== null) return tower;
+      var direct = Q._plainOrdinal(new MetaNum(x), new MetaNum(y), coeffs || []);
+      if (direct !== null) return direct;
+    }
     x = new MetaNum(x);
     y = new MetaNum(y);
     if (depth === undefined) depth = 0;
@@ -5039,6 +5207,10 @@
   // ordinal rows sorted ascending, array[1][0] += 1 as the truncation marker,
   // array[0] = [10]) — the same convention arrow() and BEAF already use.
   Q._hyperopFromOrdinal = function (x, y, coeffs) {
+    var tower = layeredOperand(new MetaNum(x), new MetaNum(y));
+    if (tower !== null) return tower;
+    var direct = Q._plainOrdinal(new MetaNum(x), new MetaNum(y), coeffs);
+    if (direct !== null) return direct;
     var r = Q._hyperopFromOrdinalRaw(x, y, coeffs);
     if (r && r._ordTrunc) {
       delete r._ordTrunc;
@@ -5737,7 +5909,7 @@
       var mf = Math.max(2, Math.floor(yc));
       var ff = Number((yc - Math.floor(yc)).toPrecision(15));
       var cfac = (yc >= 2 && ff > 0) ? Math.pow(yc, ff) : 1;
-      if (mf < MetaNum.maxCols) {
+      if (mf < MetaNum.maxCols - 1) {                    // the row holds ω^mf and its count
         var cfw = [];
         for (var cw = 0; cw < mf; cw++) cfw.push(0);
         cfw.push(cfac);
@@ -5746,7 +5918,7 @@
       // marker form: ω^m·(y^f) — the count must stay an integer, so write the
       // fractional part out one level down: ω^m·floor(c) + ω^(m-1)·(y·frac),
       // the same resolution the CNF levels use
-      if (mf >= MetaNum.maxCols) {
+      if (mf >= MetaNum.maxCols - 1) {
         var cfFl = Math.floor(cfac), cfFr = cfac - cfFl;
         var mkRows = [];
         if (cfFl >= 1) mkRows.push([cfFl, mf]);
@@ -7356,6 +7528,34 @@
     return negateIt ? x.neg() : x;
   };
 
+  // "AbAb5": ordinal letters, the last one first, on a plain number. Null where a letter has no level here.
+  function applyLetterTokens(tokens, number) {
+    var value = new MetaNum(number);
+    for (var i = tokens.length - 1; i >= 0; i--) {
+      var name = tokens[i].token, level = [];
+      for (var j = name.length - 1; j >= 1; j--) level.push(name.charCodeAt(j) - 97);
+      level.push(name.charCodeAt(0) - 64);
+      if (level.length + 1 > MetaNum.maxCols) return null;
+      for (var times = tokens[i].rep; times > 0 && (isNumeric(value) || times === tokens[i].rep); times--) {
+        // a letter that ends in "a" has 10 for its operand: Aax = 10{x}10
+        value = isNumeric(value) && level[0] === 0 ? atLimitLevel(level, value) : Q._hyperopFromOrdinal(MetaNum.TEN, value, level);
+      }
+      if (times > 0) value = Q._applyOrdinalRows(value, level, times);
+    }
+    return value;
+  }
+  // 10{λ[x]}10
+  function atLimitLevel(level, x) {
+    var at = fsCoeffs(level, x.toNumber());
+    if (coeffsHaveFraction(at)) {
+      var split = Q._resolveFracLevel(at, 10);
+      at = split.ord;
+      at[0] = (at[0] || 0) + 1;
+      return Q._hyperopFromOrdinal(MetaNum.TEN, new MetaNum(2 * Math.pow(5, split.frac)), at);
+    }
+    return coeffsHaveOmegaPart(at) ? Q._hyperopFromOrdinal(MetaNum.TEN, MetaNum.TEN, at) : MetaNum.TEN.arrow(at[0] || 0)(10);
+  }
+
   // Text inside text ("10^10^10", "1e1e10", "F5⁻¹"); NaN for a chain so long that
   // reading it would overflow the stack.
   var textDepth = 0;
@@ -7495,7 +7695,7 @@
       }
       if (epsM >= MetaNum.maxCols - 1) {
         // m >= 99: row [1, 0_m, 1] exceeds maxCols, lift one layer
-        x.layer = epsN;
+        x.layer = epsN + 1;
         x.array[0] = [10];
         x.array.push([1, epsM]);
       } else {
@@ -7539,7 +7739,7 @@
       }
       if (epsBareM >= MetaNum.maxCols - 1) {
         // m >= 99: row [1, 0_m, 1] exceeds maxCols, lift one layer
-        x.layer = epsBareN;
+        x.layer = epsBareN + 1;
         x.array[0] = [10];
         x.array.push([1, epsBareM]);
       } else {
@@ -7568,7 +7768,7 @@
       // Expand compact [1,m] form to full [1,0,...,0,1] form for display
       if (x.array.length >= 2) {
         var lastRow = x.array[x.array.length - 1];
-        if (lastRow.length === 2 && lastRow[0] === 1) {
+        if (lastRow.length === 2 && lastRow[0] === 1 && lastRow[1] < MetaNum.maxCols - 1) {
           var m = lastRow[1];
           var expandedRow = [1];
           for (var exi = 0; exi < m; exi++) expandedRow.push(0);
@@ -8119,10 +8319,7 @@
         var adBeta = Number(aaDeepMatch[4]);
         if (isFinite(adAlpha) && adAlpha > 0 && isFinite(adBeta)) {
           var adX = adBeta + Math.log(adAlpha / 2) / Math.log(5);
-          var adVal = Q.fromString("A" + new Array(adDepth + 1).join("a") + String(adX));
-          if (adSym) {
-            adVal.layer = (adVal.layer || 0) + ("!@#$%&~<>?".indexOf(adSym) + 1);
-          }
+          var adVal = Q.fromString(adSym + "A" + new Array(adDepth + 1).join("a") + String(adX));
           if (negateIt) adVal.sign = -1;
           return adVal;
         }
@@ -8262,6 +8459,13 @@
           while ((oaTm = oaTokenRegex.exec(oaFullPrefix)) !== null) {
             oaTokens.push({ token: oaTm[0].split("^")[0], rep: oaTm[1] ? Number(oaTm[1]) : 1 });
           }
+
+          // A letter on a plain number is an operation: "Ab5" is 10{ω+1}5. Kept as the row
+          // [1,1,1] over 5 it compared above 10{ω+1}10, whose rows are [8,0,1] over 10{10}10.
+          // (A full set of rows over 10 is what toString() writes for a truncated value: those stay rows.)
+          var oaFull = oaTokens.filter(function (t, i) { return i === 0 || t.token !== oaTokens[i - 1].token; }).length >= MetaNum.maxRows - 1;
+          var oaValue = !oaFinOps && !oaFull && x.layer === 0 && symMantVal === null ? applyLetterTokens(oaTokens, oaN) : null;
+          if (oaValue !== null) return negateIt ? oaValue.neg() : oaValue;
 
           var oaGroups = [];
           for (var ti = 0; ti < oaTokens.length; ti++) {
@@ -8515,6 +8719,18 @@
   var readString = Q.fromString;
   Q.fromString = function (input) { return canonicalizeResult(readString(input)); };
 
+  // The levels from ω^ω up are stored as a marker for the level and the height; the base is not in it.
+  // x{α}y is never below x, so a base past the marker stays as it is.
+  ["iterate", "itermult", "cuboiter", "iteraperiate", "expoiter", "trioterate", "trixxate", "aperixxate", "epsilonate"].forEach(function (name) {
+    var marker = P[name];
+    if (typeof marker !== "function") return;
+    var withBase = function (y) {
+      var r = marker.apply(this, arguments);
+      return (this.array.length > 1 || this.layer > 0) && this.sign === 1 && r.lt(this) && new MetaNum(y).gte(MetaNum.ONE) ? this.clone() : r;
+    };
+    Object.keys(P).forEach(function (key) { if (P[key] === marker) P[key] = withBase; });
+  });
+
   // ==================== BEAF Ordinal Helpers ====================
   // BEAF(a,b,c,d,e,f,...) = a{...+ω^3*(f-1)+ω^2*(e-1)+ω*(d-1)+c}b, so
   // coeffs = [c, d-1, e-1, f-1, …] (the constant term is not decremented).
@@ -8635,6 +8851,24 @@
         c[j] = MetaNum.ZERO.clone();
         c[j - 1] = n.mul(new MetaNum(Number(cjN.toPrecision(15))));
         continue;
+      }
+      // H_{ω^j·c}(n) applies F_j c times. A few times one by one make n huge, and
+      // from there F_j is 10{j-1} at this precision, so the rest is a count.
+      if (c[j].gt(HARDY_EXACT_BOUND) && isNumeric(c[j]) && c[j].sign === 1) {
+        if (isNumeric(n) && n.lt(1e10)) {
+          c[j] = c[j].sub(MetaNum.ONE);
+          c[j - 1] = n.clone();
+          continue;
+        }
+        if (n.layer === 0 && n.array.length === 1 && j - 1 < MetaNum.maxCols) {
+          var left = Math.floor(c[j].toNumber());
+          n = MetaNum.TEN.arrow(j - 1)(n);
+          while (n.array[0].length < j) n.array[0].push(0);
+          n.array[0][j - 1] += left - 1;
+          n = n.normalize();
+          c[j] = MetaNum.ZERO.clone();
+          continue;
+        }
       }
       if (c[j].gt(HARDY_EXACT_BOUND)) {                    // engine collapse
         // H_{β + ω^j·c}(n) ≈ H_β(2{c}j) — evaluate with the OLD c[j]
@@ -8814,8 +9048,9 @@
     }
     if (rawNum !== null && !isFinite(rawNum)) rawNum = null;
     n = new MetaNum(n);
+    if (n.sign === 2) return new MetaNum(b + n.toNumber());           // 0 < n < 1: H_0(b + n)
     if (n.sign !== 1) {
-      throw Error(metaNumError + 'hardy: n must be a non-negative integer');
+      throw Error(metaNumError + 'hardy: n must be a non-negative number');
     }
     var num = (rawNum !== null) ? rawNum
       : ((n.layer === 0 && n.array.length === 1) ? n.toNumber() : Infinity);
@@ -8877,8 +9112,9 @@
     }
     if (rawNum !== null && !isFinite(rawNum)) rawNum = null;
     n = new MetaNum(n);
+    if (n.sign === 2) return new MetaNum(10 + n.toNumber());          // 0 < n < 1: H_0(10 + n)
     if (n.sign !== 1) {
-      throw Error(metaNumError + 'hardy: n must be a non-negative integer');
+      throw Error(metaNumError + 'hardy: n must be a non-negative number');
     }
     // v2.1 (issues.md): MetaNum-object input. Values beyond double range or
     // carrying ordinal rows/layers read their STRUCTURE as the ordinal:

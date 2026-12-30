@@ -402,7 +402,7 @@ MetaNum(10).multiexpande(2.1); // (10{ω+1})²(10^0.1)
 **Limit levels** take the fundamental sequence at the full (fractional) `y`. The sequence can then carry fractional coefficients, which resolve against the operand y — the same number that indexes the fundamental sequence:
 
 - ω^(k)·(c+f) = ω^(k)·c + ω^(k-1)·(y·f), applied top-down (ω^0.1 = y^0.1), so only the constant term can still be fractional;
-- a leftover fractional constant γ+f is one level of interpolation: x{γ+f}y = x{γ+1}(2·(y/2)^f) — continuous at f=0 because x{γ+1}2 = x{γ}x, and monotone across the integer grid while y ≤ x (for y > x the value stays inside the interpolation band [x{γ+1}2, x{γ+1}y)).
+- a leftover fractional constant γ+f is interpolated like a finite level (above): x{γ+f}y = x{γ+1}θ with θ = θ0·(y/θ0)^f and θ0 = 1 + log_x(y). It starts at x{γ}y for f=0, because x{γ+1}(1+h) = x{γ}(x^h), and ends at x{γ+1}y. For y = x, θ0 is 2 and this is x{γ+1}(2·(y/2)^f).
 
 **Successor levels** keep `x{α}(m+f) = x{α-1}` applied m times to `x^f`, so the value grows with f inside the interval and converges to the next integer as f → 1:
 
@@ -919,7 +919,7 @@ Now, all that is left to do is to define !Aa, which has ω^ω level.
 - For an INTEGER α = n the "!" adds one ω^ to the level, so !Aan = 10{ω^n}10 evaluated as the full rule-3 cascade: !Aa1 = 10{ω}10 = 10{10}10 = Aa10, !Aa2 = 10{ω^2}10, !Aa3 = 10{ω^3}10. (This is NOT the token application A(a×n)(n) — Aaaa3 ≠ !Aa3.) The stored form is the base [10] plus the cascade's ordinal rows; the higher symbols keep the very same array one layer up: @Aa3 (layer 1) = 10{ω^(ω^3)}10, #Aa3 (layer 2) = 10{ω^(ω^(ω^3))}10.
 - The formula !Aaα = 10{ω^int(α)\*frac(α)}10 is only the rule-(v) digit-distribution shorthand: read literally it degenerates at integers (int(1)·frac(1) = 0 gives 10{0}10 = 100), so it must not be used as an executable definition.
 
-Then we have !Aa1 = Aa10 (the diagonal reading above); the earlier claim "!Aa2 = Aaa10" does not hold — !Aa2 = 10{ω^2}10 while Aaa10 is the compact ω²-marker. Just like the previous letters, any number can be written as !Aaα. Here, it is actually the binary form of !αAaβ = !Aa(β+log₅(α/2)) which has the most intuitive meaning:
+Then we have !Aa1 = Aa10 and !Aa2 = Aaa10 = 10{ω^2}10, !Aa3 = Aaaa10 = 10{ω^3}10 (the diagonal reading above). Just like the previous letters, any number can be written as !Aaα. Here, it is actually the binary form of !αAaβ = !Aa(β+log₅(α/2)) which has the most intuitive meaning:
 
 In terms of the extended arrow operation, β tells us ω^β is in the ordinal and the digits of α tell us its coefficient and what residue ordinals are. Actually, !αAaβ has a more ω^ layer compare to αAaβ in ordinal level. For example, !2.0000Aa4 = !Aa4 = 10{ω^4}10 and 2.0000Aa4 = 10{4}10 (α = 2 contributes log₅(2/2) = 0, so the two spellings coincide)
 
