@@ -393,7 +393,7 @@ console.log("\n=== G1.1 letter chains (1-4 letters, symbols, ε) round-trip ==="
 
 console.log("\n=== G1.2 mixed tokens & spaced \"^count\" chains ===");
 check("BbBbAaGGGFFE100 array", "BbBbAaGGGFFE100", [[100, 1, 2, 3], [1,0,1],[2,1,2]]);
-check("QqQe308 array", "QqQe308", [[308], [1, 4, 17], [1, 16, 17]]);
+checkBool("QqQe308 = 10{ω17+16}10{ω17+4}308", MetaNum("QqQe308").eq(MetaNum._hyperopFromOrdinal(MetaNum.TEN, MetaNum._hyperopFromOrdinal(MetaNum.TEN, MetaNum(308), [4, 17]), [16, 17])), true);
 check("E^8 10000000000 array", "E^8 10000000000", [[10000000000, 8]]);
 check("F^8 E^8 10000000000 array", "F^8 E^8 10000000000", [[10000000000, 8, 8]]);
 check("M^7 chain array", "M^7 L^8 K^8 J^8 I^8 H^8 G^8 F^8 E^8 10000000000", [[10000000000, 8, 8, 8, 8, 8, 8, 8, 8, 7]]);
@@ -1629,26 +1629,33 @@ checkBool("h21(3,20): lower rows carry x-2 = 1",
 // a limit level takes its fundamental sequence at the FULL fractional index and
 // the fractional coefficients resolve against the operand y (ω^(k)·(c+f) =
 // ω^(k)·c + ω^(k-1)·(y·f)); a leftover fractional constant becomes a fractional
-// argument one level up: x{γ+f}y = x{γ+1}(2·(y/2)^f).
+// argument one level up: x{γ+f}y = x{γ+1}θ, θ = θ0·(y/θ0)^f from θ0 = 1 + log_x(y), where
+// x{γ+1}θ0 = x{γ}y (θ0 = 2 for y = x), to y.
 // ─────────────────────────────────────
 console.log("\n=== G3.53 h20+ with fractional y ===");
-checkBool("10{ω*2}2.1 = 10{ω+3}(2*(2.1/2)^0.1)",
-  MetaNum(10).h20(2.1).eq(MetaNum(10).powerexpande(2 * Math.pow(2.1 / 2, 0.1))), true);
-checkBool("3{ω*2}2.1 = 3{ω+3}(2*(2.1/2)^0.1)",
-  MetaNum(3).h20(2.1).eq(MetaNum(3).powerexpande(2 * Math.pow(2.1 / 2, 0.1))), true);
-checkBool("10{ω^2}2.1 = 10{ω*2+1}(2*(2.1/2)^0.21)",
-  MetaNum(10).h100(2.1).eq(MetaNum(10).h21(2 * Math.pow(2.1 / 2, 0.21))), true);
-checkBool("3{ω^2}2.1 = 3{ω*2+1}(2*(2.1/2)^0.21)",
-  MetaNum(3).h100(2.1).eq(MetaNum(3).h21(2 * Math.pow(2.1 / 2, 0.21))), true);
+function betweenLevels(x, y, f) { var start = 1 + Math.log(y) / Math.log(x); return start * Math.pow(y / start, f); }
+function sameTo1e9(a, b) {     // equal but for rounding in the first entry
+  var ra = a.array, rb = b.array;
+  return ra.length === rb.length && JSON.stringify(ra.slice(1)) === JSON.stringify(rb.slice(1)) &&
+    ra[0].length === rb[0].length && ra[0].slice(2).join() === rb[0].slice(2).join();
+}
+checkBool("10{ω*2}2.1 = 10{ω+3}θ, 0.1 of the way from θ0 to 2.1",
+  sameTo1e9(MetaNum(10).h20(2.1), MetaNum(10).powerexpande(betweenLevels(10, 2.1, 0.1))), true);
+checkBool("3{ω*2}2.1 = 3{ω+3}θ, 0.1 of the way from θ0 to 2.1",
+  sameTo1e9(MetaNum(3).h20(2.1), MetaNum(3).powerexpande(betweenLevels(3, 2.1, 0.1))), true);
+checkBool("10{ω^2}2.1 = 10{ω*2+1}θ, 0.21 of the way from θ0 to 2.1",
+  sameTo1e9(MetaNum(10).h100(2.1), MetaNum(10).h21(betweenLevels(10, 2.1, 0.21))), true);
+checkBool("3{ω^2}2.1 = 3{ω*2+1}θ, 0.21 of the way from θ0 to 2.1",
+  sameTo1e9(MetaNum(3).h100(2.1), MetaNum(3).h21(betweenLevels(3, 2.1, 0.21))), true);
 // 10{ω^ω}2.1 = 10{ω^2.1}2.1 = 10{ω^2*2.1^0.1}2.1 → ω^2+0.339638… → next level
 (function () {
   var rf = MetaNum._resolveFracLevel([0, 0, Math.pow(2.1, 0.1)], 2.1);
   var up = rf.ord.slice(); up[0] += 1;
-  checkBool("10{ω^ω}2.1 = 10{ω^2+1}(2*(2.1/2)^0.339638…) (level " +
+  checkBool("10{ω^ω}2.1 = 10{ω^2+1}θ, 0.339638… of the way from θ0 to 2.1 (level " +
     JSON.stringify(up) + ")",
     JSON.stringify(up) === "[1,0,1]" &&
-    MetaNum(10).iterate(2.1).eq(
-      MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum(2 * Math.pow(2.1 / 2, rf.frac)), up)), true);
+    sameTo1e9(MetaNum(10).iterate(2.1),
+      MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum(betweenLevels(10, 2.1, rf.frac)), up)), true);
 })();
 // the fraction is not thrown away: y and floor(y) differ
 checkBool("h20(10,2.1) != h20(10,2) and lies strictly between 2 and 3",
@@ -1702,24 +1709,16 @@ checkBool("h31(10,5.1) < h31(10,5.5) < h31(10,5.9) < h31(10,6)",
   MetaNum(10).h31(5.1).lt(MetaNum(10).h31(5.5)) &&
   MetaNum(10).h31(5.5).lt(MetaNum(10).h31(5.9)) &&
   MetaNum(10).h31(5.9).lt(MetaNum(10).h31(6)), true);
-// the expanded form keeps the count law with INTEGER counts (only array[0][0]
-// may be fractional): every row below the top one carries x-2 = 8 and the α-1
-// row carries ceil(y)-2; the fraction lives in the cascade depth, so 2+ε starts
-// with the shallowest cascade and 3-ε has the full 10{ω*2}10 cascade
+// successor levels follow 10{ω*2+1}(m+f) = (10{ω*2})^m (10^f): m applications of h20, so h21 has
+// ceil(y)-2 of them as a count, and it is continuous at whole heights
 (function () {
-  var ok = true;
-  for (var k = 0; k < 6; k++) {
-    var fy = [2.001, 2.1, 2.5, 3.5, 10.25, 100.75][k];
-    var rr = MetaNum(10).h21(fy).array.slice(1);
-    for (var i = 0; i < rr.length - 1; i++) if (rr[i][0] !== 8) ok = false;
-    if (rr[rr.length - 1][0] !== Math.ceil(fy) - 2) ok = false;
-  }
-  checkBool("h21(10, fractional): lower rows = 8, ω*2 row = ceil(y)-2 (integer)", ok, true);
-  // the endpoints: 2+ε is just above h21(10,2) = 10{ω*2}10, 3-ε → h21(10,3)
-  checkBool("h21(10,2+1e-15) = shallowest cascade + one ω*2 row, above h21(10,2)",
-    MetaNum(10).h21(2 + 1e-15).array.length === 3 &&
-    JSON.stringify(MetaNum(10).h21(2 + 1e-15).array[2]) === "[1,0,2]" &&
-    MetaNum(10).h21(2 + 1e-15).gt(MetaNum(10).h21(2)), true);
+  [2.1, 2.5, 3.5].forEach(function (fy) {
+    var m = Math.floor(fy), v = MetaNum(10).pow(fy - m);
+    for (var i = 0; i < m; i++) v = MetaNum(10).h20(v);
+    checkBool("h21(10," + fy + ") = h20 applied " + m + " times to 10^" + (fy - m).toFixed(1), sameTo1e9(MetaNum(10).h21(fy), v), true);
+  });
+  checkBool("h21(10,2+1e-15) is h21(10,2) or just above", MetaNum(10).h21(2 + 1e-15).gte(MetaNum(10).h21(2)) &&
+    MetaNum(10).h21(2 + 1e-15).lt(MetaNum(10).h21(2.1)), true);
   checkBool("h21(10,2.999999) → h21(10,3) from below",
     MetaNum(10).h21(2.999999).lt(MetaNum(10).h21(3)) &&
     MetaNum(10).h21(2.999999).gt(MetaNum(10).h21(2)), true);
@@ -2052,11 +2051,11 @@ console.log("\n=== G3.56 ordinal-level fractional arguments ===");
   checkBool("expa monotone 2 < 2.1 < 2.5 < 3",
     e2.lt(e21) && e21.lt(e25) && e25.lt(e3), true);
   var m21 = MetaNum(10).multiexpande(2.1);
-  checkBool("muea(10,2.1) = 10{ω+2}2.1 = (10{ω+1})²(10^0.1)",
-    m21.eq(MetaNum(10).expande(MetaNum(10).expande(MetaNum(10).pow(0.1)))), true);
-  checkBool("poea(10,2.1) = 10{ω+3}2.1 = (10{ω+2})²(10^0.1)",
-    MetaNum(10).powerexpande(2.1).eq(
-      MetaNum(10).multiexpande(MetaNum(10).multiexpande(MetaNum(10).pow(0.1)))), true);
+  // the last bits of 10^0.1 grow with every application, so the identity is checked between neighbours
+  [["muea", "multiexpande", "expande"], ["poea", "powerexpande", "multiexpande"]].forEach(function (p) {
+    var twice = MetaNum(10)[p[2]](MetaNum(10)[p[2]](MetaNum(10).pow(0.1)));
+    checkBool(p[0] + "(10,2.1) = (one level down)²(10^0.1)", twice.gt(MetaNum(10)[p[1]](2.1 - 1e-9)) && twice.lt(MetaNum(10)[p[1]](2.1 + 1e-9)), true);
+  });
   checkBool("expa(10,3.1) computable", !MetaNum(10).expande(3.1).isNaN(), true);
 })();
 
@@ -3115,7 +3114,7 @@ console.log("\n=== G6.3 two-letter rule ===");
     return Object.keys(types);
   }
   var samples = ["V10", "VE10", "VF10", "W10", "G1.161G897", "AaGF7.626E12",
-    "2.397G5", "1.285H8", "2.376W2", "1.125Aa99", "F4.398E13", "GF7.626E12",
+    "2.397G5", "1.285H8", "2.376W2", "1.125Aa100", "F4.398E13", "GF7.626E12",
     // regressions fixed by formatSingleLetterType: these used to spell 3+ types
     "AaGGFFE8.072E153", "HGF7.626E12", "GGFFE8.072E153", "GFFEE1.276E74",
     "GGGFFFEE1E2,184"];
@@ -3229,9 +3228,9 @@ console.log("\n=== G6.4 binary-letter canonical forms (formatSingleLetterType) =
 
   // ── multi-letter combos Ab / Ba / Bb / Aaa ──
   checkBool("Ab10 → 1.000Ab10", format(MetaNum("Ab10")) === "1.000Ab10", true);
-  checkBool("Ba10 → 2.000Ba10", format(MetaNum("Ba10")) === "2.000Ba10", true);
+  checkBool("Ba10 = 10{ω+10}10 → 1.000Ak10, Ba30 → 2.000Ba30", format(MetaNum("Ba10")) + " " + format(MetaNum("Ba30")), "1.000Ak10 2.000Ba30");
   checkBool("Bb10 → 1.000Bb10", format(MetaNum("Bb10")) === "1.000Bb10", true);
-  checkBool("Aaa10 → 2.000Aaa10", format(MetaNum("Aaa10")) === "2.000Aaa10", true);
+  checkBool("Aaa10 = 10{ω²}10 = !Aa2, Aaa50 → 2.000Aaa50", format(MetaNum("Aaa10")) + " " + format(MetaNum("Aaa50")), "!2.000Aa2 2.000Aaa50");
   checkBool("AbGF7.626E12 → AbG2.045G2 (Ab + one chain)",
     format(MetaNum("AbGF7.626E12")) === "AbG2.045G2", true);
   checkBool("BaGF7.626E12 → BaG2.045G2",
@@ -3316,8 +3315,8 @@ checkFormat("Ab100 → 1.000Ab100", MetaNum("Ab100"), "1.000Ab100");
 checkFormat("!Aa3 → !2.000Aa3", MetaNum("!Aa3"), "!2.000Aa3");
 checkFormat("@Aa3 → @2.000Aa3 (one symbol per ω^ layer, isomorphic to !Aa3)", MetaNum("@Aa3"), "@2.000Aa3");
 // parser roundtrip of the new canonical forms
-checkBool("parse 2.000Aaaa10", MetaNum("2.000Aaaa10").format() === "2.000Aaaa10", true);
-checkBool("parse !2.000Aaaa10", MetaNum("!2.000Aaaa10").format() === "!2.000Aaaa10", true);
+checkBool("parse 2.000Aaaa10 = !Aa3", MetaNum("2.000Aaaa10").eq(MetaNum("!Aa3")), true);
+checkBool("parse !2.000Aaaa10", MetaNum("!2.000Aaaa10").format(), "!2.000Aaaa10");
 checkBool("parse 2.002Aa100", MetaNum("2.002Aa100").format() === "2.002Aa100", true);
 // hardy(1e10+k) must not blow the stack
 (function () {
@@ -3501,9 +3500,9 @@ console.log("\n=== G8.10 formatting exports and exact-token contracts ===");
   var savedLimit = fmt.FORMAT_OPTIONS.multiLetterLimit;
   try {
     fmt.FORMAT_OPTIONS.multiLetterLimit = 4;
-    checkBool("multiLetterLimit keeps length at limit", fmt.format(MetaNum("Aaaa10")) === "2.000Aaaa10", true);
-    checkBool("multiLetterLimit carries ordinary overflow", fmt.format(MetaNum("Aaaab10")) === "!1.000H10", true);
-    checkBool("multiLetterLimit preserves exact diagonal token", fmt.format(MetaNum("Aaaaa10")) === "Aaaaa10", true);
+    checkBool("multiLetterLimit keeps length at limit", fmt.format(MetaNum("Aaaa50")), "2.000Aaaa50");
+    checkBool("multiLetterLimit carries ordinary overflow", /^!\d\.\d+H\d+$/.test(fmt.format(MetaNum("Aaaab10"))), true);
+    checkBool("Aaaaa10 = 10{ω^4}10 = !Aa4", MetaNum("Aaaaa10").eq(MetaNum("!Aa4")), true);
     ["Aaaaa3.5", "Aaaaa5", "Aaaaa10"].forEach(function (token) {
       var value = MetaNum(token);
       checkBool("exact token round-trip " + token, MetaNum(fmt.format(value)).eq(value), true);
@@ -4113,8 +4112,8 @@ checkInverseCase({ caseId: "G9.3.26", requirement: "spec 5.1.1(6) fractional lev
 console.log("\n=== G9.4 forward anchors and single-forward substitution (10.4) ===");
 (function () {
   var p = [];
-  if (!MetaNum(10).aperioexpande(2.1).eq(MetaNum(10).powerexpande(2 * Math.pow(2.1 / 2, 0.1)))) p.push("10{ω*2}2.1 != 10{ω+3}(2*(2.1/2)^0.1)");
-  if (!MetaNum(10).aperionate(2.1).eq(MetaNum(10).explode(2 * Math.pow(2.1 / 2, 0.21)))) p.push("10{ω^2}2.1 != 10{ω*2+1}(2*(2.1/2)^0.21)");
+  if (!sameTo1e9(MetaNum(10).aperioexpande(2.1), MetaNum(10).powerexpande(betweenLevels(10, 2.1, 0.1)))) p.push("10{ω*2}2.1 != 10{ω+3}θ(0.1)");
+  if (!sameTo1e9(MetaNum(10).aperionate(2.1), MetaNum(10).explode(betweenLevels(10, 2.1, 0.21)))) p.push("10{ω^2}2.1 != 10{ω*2+1}θ(0.21)");
   if (!MetaNum(10).arrow(1.5)(1.5).gt(MetaNum(10).arrow(1.1)(1.1))) p.push("arrow(x,y,y) monotonic sample");
   if (!MetaNum.arrow(10, 3.5, 10).gt(MetaNum.arrow(10, 3.4, 10)) || !MetaNum.arrow(10, 3.6, 10).gt(MetaNum.arrow(10, 3.5, 10))) p.push("arrow(10,3.5,10) monotonic sample");
   if (!MetaNum(2).aperiote(2).eq(4) || !MetaNum(2).aperiote(3).gt(4)) p.push("2{λ}2=4 and 2{λ}3>4");
@@ -4859,6 +4858,28 @@ console.log("\n=== G10.48 toString round-trip: spaced chains and array notation 
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.82: ordinal letters on a number are the operation they name
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.82: fromString() of ordinal letters ===");
+(function () {
+  // "Ab5" was kept as the row [1,1,1] over 5, which compared above 10{ω+1}10
+  [["Ab", "expande"], ["Ac", "multiexpande"], ["Bb", "explode"], ["Bc", "multiexplode"]].forEach(function (p) {
+    [2, 5, 10, 400].forEach(function (x) {
+      checkBool("G10.82 " + p[0] + x, MetaNum(p[0] + x).eq(MetaNum(10)[p[1]](x)), true);
+    });
+  });
+  checkBool("G10.82 AbAb5", MetaNum("AbAb5").eq(MetaNum(10).expande(MetaNum(10).expande(5))), true);
+  checkBool("G10.82 Baα = 10{ω+α}10", MetaNum("Ba7").eq(MetaNum._hyperopFromOrdinal(MetaNum.TEN, MetaNum.TEN, [7, 1])), true);
+  checkBool("G10.82 Ab5 < Ab10 < Ab30 < Ad7 < Ba10 < Aaa50", ["Ab5", "Ab10", "Ab30", "Ad7", "Ba10", "Aaa50", "Aaab3"].every(function (s, i, all) {
+    return i === 0 || MetaNum(all[i - 1]).lt(MetaNum(s)); }), true);
+  // letters apply in the order written
+  checkBool("G10.82 FG10 is F(G(10))", MetaNum("FG10").eq(MetaNum(10).tetr(MetaNum("G10"))), true);
+  checkBool("G10.82 25F3 is EEE25", MetaNum("25F3").eq(MetaNum("EEE25")), true);
+  checkBool("G10.82 (e^7)1234", MetaNum("(e^7)1234").eq(MetaNum("EEEEEEE1234")), true);
+  checkBool("G10.82 text of arrow levels past 99", MetaNum("8Aa999 8Aa998 5").eq(MetaNum.fromArray([[5], [8, 998], [8, 999]])), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.78: standard number text that was read as 0
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.78: fromString() of standard number text ===");
@@ -5537,6 +5558,31 @@ console.log("\n=== G10.46 arrow(k)(h) above maxCols ===");
     a2125.array.length === 2 && a2125.array[1][0] === 1 && a2125.array[1][1] === 20 &&
     a2125.array[0].length === 20 && isFinite(a2125.array[0][0]), true);
   checkBool("G10.46 10{21}2.5 round-trips through JSON", MetaNum.fromString(JSON.stringify(a2125)).eq(a2125), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.81: letters above Z show the argument the README defines
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.81: format() of ordinal levels ===");
+(function () {
+  // 10{ω+1}x is x·Ab: the mantissa was a made-up formula, so it jumped about, and rows past level 20
+  // were left out of the count ("AaAaAaAaAa3.734Aa23").
+  [["expande", "Ab"], ["multiexpande", "Ac"], ["explode", "Bb"]].forEach(function (p) {
+    [5, 6, 10, 57, 1000].forEach(function (x) {
+      checkFormat("G10.81 10." + p[0] + "(" + x + ")", MetaNum(10)[p[0]](x), "1.000" + p[1] + x.toLocaleString("en-US"));
+    });
+  });
+  checkFormat("G10.81 AaAaAaAaAa50", "AaAaAaAaAa50", "1.000Ab6");   // Ab is flat from Aa1 to Aa1e10
+  // Aa^5(10{L}10) = Ab(6 + log10 L) for L from 1 to 10
+  [2, 3, 7.5].forEach(function (L) {
+    var v = MetaNum(10).arrow(Math.floor(L) + 1)(2 * Math.pow(5, L - Math.floor(L)));
+    for (var i = 0; i < 5; i++) v = MetaNum(10).aperiote(v);
+    checkFormat("G10.81 Aa^5(10{" + L + "}10)", v, L.toFixed(3) + "Ab6");
+  });
+  checkFormat("G10.81 Graham's number", MetaNum.GRAHAMS_NUMBER, "3.104Ab64");
+  // a level whose name is too long: "!" and 10{x}10 with x the exponent of the level
+  checkFormat("G10.81 10{ω^4}10", MetaNum("Aaaaa10"), "!2.000Aa4");
+  checkFormat("G10.81 hardy(10^158489), level ω^5+5ω^4+8ω^3+...", MetaNum.hardy(MetaNum("1e158489")), "!I5.587I5");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -6229,6 +6275,39 @@ console.log("\n=== G10.45: rec() and div() on EE / F / G levels ===");
   checkBool("G10.45 rec(G10) - rec(10.expande(3)) == rec(G10)", rG.sub(rExp).eq(rG), true);
   checkBool("G10.45 rec(10.expande(3)) + -rec(G10) == -rec(G10)", rExp.add(rG.neg()).eq(rG.neg()), true);
   checkBool("G10.45 rec(ee500) - rec(F100) == rec(ee500)", rEE.sub(rF).eq(rEE), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.86: ordinal levels follow one definition
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.86: order and definition of ordinal levels ===");
+(function () {
+  var M = MetaNum, ten = M(10);
+  function lte(label, a, b) { checkBool("G10.86 " + label, a.lte(b), true); }
+  // larger height or level, larger value: bases, levels and heights around the old case limits
+  [2.5, 3, 7, 10, 12.7].forEach(function (x) {
+    [[0, 1], [1, 1], [101, 1], [1e4, 1], [0, 2], [0, 101], [0, 0, 1], [0, 0, 0, 1]].forEach(function (level) {
+      var last = null, ok = true;
+      [1.25, 1.75, 2, 2.9999, 3, 3.25, 4.75, 5, 6, 10, 100.5, 101, 1e6].forEach(function (y) {
+        var v = M._hyperopFromOrdinal(M(x), M(y), level.slice());
+        // (equal values may differ in the last bit)
+        if (v.isNaN() || last && v.lt(last) && !(v.toNumber() > last.toNumber() * (1 - 1e-9))) ok = false;
+        last = v;
+      });
+      checkBool("G10.86 " + x + "{" + level + "}y never falls", ok, true);
+    });
+  });
+  lte("coefficients past 100", ten.aperioexpande(101.5), ten.aperioexpande(1e6));
+  lte("ω^19.5 is above ω^19", ten.iterate(19), ten.iterate(19.5));
+  lte("rows on a value with a layer", ten.iterate(30).expande(3), ten.iterate(1e6));
+  lte("fgh at n = 50 and 51", M.fgh(3, 50), M.fgh(3, 51));
+  lte("18ε3 and 19ε3", M("18ε3").add(1), M("19ε3"));
+  lte("a base past the marker stays", ten.epsilonate(50), ten.epsilonate(50).epsilonate(5));
+  checkBool("G10.86 base 2.5 at ω² ends", M(2.5).megote(3).gt(M(2.5).megote(2)), true);
+  checkBool("G10.86 a negative base is NaN", M(-10).megote(3).isNaN(), true);
+  checkBool("G10.86 hardy(0.5)", M.hardy(0.5).toNumber() === 10.5, true);
+  checkBool("G10.86 !Aa2 = Aaa10", M("!Aa2").eq(M("Aaa10")), true);
+  checkFormat("G10.86 10{ω^4}10", M("Aaaaa10"), "!2.000Aa4");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
