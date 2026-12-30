@@ -4115,15 +4115,14 @@
     return inverseFailure(ctx, "non-converged", "iteration-budget-exhausted", "the real solver exhausted maxIterations without convergence evidence");
   }
 
-  // The public constructor maps an unparseable token to 0 (existing behaviour,
-  // unchanged).  The inverse must not solve that silent 0 as if the caller had
-  // passed the number 0: a non-empty string that constructs to 0 without being
-  // a zero literal is reported as invalid-input.
+  // The constructor gives NaN for text it cannot read. The inverse reports that
+  // as invalid-input, unlike "NaN" itself; so is text that constructs to 0
+  // without being a zero literal.
   var INVERSE_ZERO_LITERAL = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:[eE][+-]?\d+)?$/;
   function inverseStringInputInvalid(input, constructed) {
     if (typeof input !== "string" || !(constructed instanceof MetaNum)) return false;
-    if (constructed.isNaN()) return false;
     var text = input.trim();
+    if (constructed.isNaN()) return text !== "NaN";
     if (text === "") return true;
     return constructed.eq(MetaNum.ZERO) && !INVERSE_ZERO_LITERAL.test(text);
   }
@@ -7229,6 +7228,7 @@
       var signs = signMatch[0];
       negateIt = (signs.match(/-/g) || []).length % 2 === 1;
       s = s.substring(signMatch[0].length).trim();
+      if (s === "") return MetaNum.NaN.clone();
     }
 
     if (s === "NaN") {
@@ -7299,6 +7299,7 @@
       var epsN = parseInt(epsMatch[2], 10);
       var epsM = Math.floor(Number(epsMatch[1]));
       s = s.substring(epsMatch[0].length).trim();
+      if (s !== "") return MetaNum.NaN.clone();
       if (epsM < 1 || epsN < 1) {
         x.array = [[0]];
         if (negateIt) x.sign = -1;
@@ -7342,6 +7343,7 @@
       var epsBareN = parseInt(epsBareMatch[2], 10);
       var epsBareM = Math.floor(Number(epsBareMatch[1]));
       s = s.substring(epsBareMatch[0].length).trim();
+      if (s !== "") return MetaNum.NaN.clone();
       if (epsBareM < 1 || epsBareN < 1) {
         x.array = [[0]];
         if (negateIt) x.sign = -1;
@@ -7394,6 +7396,7 @@
     if (epsSimpleMatch) {
       x.layer = parseInt(epsSimpleMatch[1], 10);
       s = s.substring(epsSimpleMatch[0].length).trim();
+      if (s !== "") return MetaNum.NaN.clone();
       if (negateIt) x.sign = -1;
       return x.normalize();
     }
@@ -7418,6 +7421,7 @@
       var SYMBOL_LAYERS3 = {'!': 1, '@': 2, '#': 3, '$': 4, '%': 5, '&': 6, '~': 7, '<': 8, '>': 9, '?': 10};
       x.layer = SYMBOL_LAYERS3[symParseMatch[1]] || 1;
       var symLetters2 = symParseMatch[2].trim();
+      if (!/^(?:[A-Z][a-z]*(?:\^\d+)?\s*)*$/.test(symLetters2)) return MetaNum.NaN.clone();
       var symBase2 = Number(symParseMatch[3]);
       
       // Parse tokens: ordinal tokens have lowercase (Aa, Abc), finite ops are single uppercase
@@ -7546,6 +7550,12 @@
       return x.normalize();
     }
 
+    // Array notation holds rows of numbers and nothing else: "[10] [2,3]" or "[[10],[2,3]]"
+    if (s.indexOf("[") >= 0) {
+      var rowsText = s.replace(/\s+/g, "");
+      if (!/^\[?(?:\[[-+\d.eE,]+\],?)+\]?$/.test(rowsText) ||
+          (rowsText.slice(0, 2) === "[[") !== (rowsText.slice(-2) === "]]")) return MetaNum.NaN.clone();
+    }
     var bracketPattern = /\[([^\]]*)\]/g;
     var match;
     var rowIndex = 0;
@@ -7558,11 +7568,8 @@
         if (raw[0] === '[') raw = raw.substring(1);
         if (raw[raw.length - 1] === ']') raw = raw.substring(0, raw.length - 1);
         var n = Number(raw);
-        if (!isNaN(n) && isFinite(n)) {
-          row.push(n);
-        } else {
-          row.push(0);
-        }
+        if (raw === "" || !isFinite(n)) return MetaNum.NaN.clone();
+        row.push(n);
       }
       if (rowIndex === 0) {
         x.array[0] = row;
@@ -7584,6 +7591,7 @@
       if (recipSlashMatch) {
         var recipInnerStr = recipSlashMatch[1].trim();
         var recipInner = MetaNum.fromString(recipInnerStr);
+        if (recipInner.isNaN()) return recipInner;
         var recipResult = recipInner.clone();
         // Apply reciprocal: 1 ↔ 2, -1 ↔ -2
         recipResult.sign = recipResult.sign === 1 ? 2 : recipResult.sign === 2 ? 1 : recipResult.sign === -1 ? -2 : -1;
@@ -7602,6 +7610,7 @@
       if (eDashMatch) {
         var eDashInnerStr = eDashMatch[1].trim();
         var eDashInner = MetaNum.fromString(eDashInnerStr);
+        if (eDashInner.isNaN()) return eDashInner;
         // Handle negative <expr>: E-<expr> = 10^(-<expr>) = 10^(positive) = LARGE number E(abs(<expr>))
         if (eDashInner.sign < 0) {
           var absInner = eDashInner.abs();
@@ -8163,6 +8172,9 @@
         var prefixMatch = rem.match(/^([A-Z]+)/i);
         var prefix = prefixMatch[0].toUpperCase();
         rem = rem.substring(prefixMatch[0].length).trim();
+        // Letters are E to Z (or a lowercase e) in front of a number, so that a
+        // word such as "hello" or "undefined" is not a value.
+        if (!/^(?:[E-Z]|e)+$/.test(prefixMatch[0]) || rem === "") return MetaNum.NaN.clone();
         var val = Number(rem);
         if (!isNaN(val) && isFinite(val)) {
           var counts = {};
@@ -8281,6 +8293,9 @@
       var num = Number(rem);
       if (!isNaN(num) && isFinite(num)) {
         x.array[0][0] = num;
+      } else {
+        // No rule read all of the text. This was 0, which looks like a value.
+        return MetaNum.NaN.clone();
       }
     }
 
