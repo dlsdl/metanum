@@ -5180,6 +5180,30 @@ console.log("\n=== G10.52 normalize: fractional base below an empty level ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.77: tetrate with a payload, or a huge height, for bases up to e^(1/e)
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.77: tetrate with a payload, or a huge height, for bases up to e^(1/e) ===");
+(function () {
+  function rel(name, v, want) { checkBool("G10.77 " + name, Math.abs(v.toNumber() / want - 1) < 1e-12, true); }
+  rel("1.3^5", MetaNum(1.3).tetrate(1, 5), Math.pow(1.3, 5));
+  rel("1.3^1.3^5", MetaNum(1.3).tetrate(2, 5), Math.pow(1.3, Math.pow(1.3, 5)));
+  rel("1.2^100", MetaNum(1.2).iteratedexp(1, 100), Math.pow(1.2, 100));
+  rel("1.4^^1e16 is the limit of 1.4^^n", MetaNum(1.4).tetr("1e16"), MetaNum(1.4).tetr(1000).toNumber());
+  rel("1.4^^Infinity is that limit too", MetaNum(1.4).tetr(Infinity), MetaNum(1.4).tetr(1000).toNumber());
+  checkBool("G10.77 a height between 2 and 3 gives a value between theirs", MetaNum(1.3).tetr(2.5, 5).lt(MetaNum(1.3).tetr(2, 5)) &&
+    MetaNum(1.3).tetr(2.5, 5).gt(MetaNum(1.3).tetr(3, 5)), true);
+  checkBool("G10.77 e^(1/e): a payload above e escapes after thousands of steps", MetaNum(1.444667861009766).tetr(1e20, 2.72).gt("1e1000"), true);
+  [[1.4, 2, 1000], [1.4, 1, 5000], [1.3, 3, 40], [1.2, 5, 60], [1.1, 4, 200]].forEach(function (c) {
+    var want = MetaNum(c[2]);
+    for (var i = 0; i < c[1]; i++) want = MetaNum(c[0]).pow(want);
+    checkBool("G10.77 tetr(" + c.join(", ") + ") is " + c[1] + " powers of " + c[0], Math.abs(MetaNum(c[0]).tetr(c[1], c[2]).slog().toNumber() / want.slog().toNumber() - 1) < 1e-9, true);
+  });
+  checkBool("G10.77 1.2^^40 on 100 grows", MetaNum(1.2).iteratedexp(40, 100).gt(MetaNum(1.2).iteratedexp(39, 100)), true);
+  rel("height 0 is the payload", MetaNum(10).tetrate(0, 5), 5);
+  rel("base 10 (unchanged)", MetaNum(10).tetrate(1, 2.5), Math.pow(10, 2.5));
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.37 Issue #37: slog closed-form continuity, monotonicity, round-trips
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.37 Issue #37: slog continuity and round-trips ===");

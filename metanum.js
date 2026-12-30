@@ -2116,8 +2116,34 @@
     var x = this.clone();
     other = new MetaNum(other);
     payload = new MetaNum(payload);
-    if (payload.neq(MetaNum.ONE)) other = other.add(payload.slog(x));
     if (x.isNaN() || other.isNaN() || payload.isNaN()) return MetaNum.NaN.clone();
+    // Bases up to e^(1/e): the tower converges, so slog cannot express a payload
+    // as extra height (1.3^5 was 1.47), and more height stops mattering. The
+    // steps are done one by one; a fraction f of a step goes from p to x^p as
+    // p^(1-f) (x^p)^f, which is the usual x^f for a payload of 1.
+    if (x.gt(MetaNum.ONE) && x.lte(1.444667861009766) && payload.gt(MetaNum.ZERO) && !payload.isInfinite() &&
+        (other.sign === 1 || other.sign === 2) && (payload.neq(MetaNum.ONE) || other.gt(MetaNum.MAX_SAFE_INTEGER))) {
+      var base = x.toNumber(), left = other.floor(), part = other.gt(MetaNum.MAX_SAFE_INTEGER) ? 0 : other.sub(left).toNumber();
+      var top = part > 0 ? payload.pow(1 - part).mul(x.pow(payload).pow(part)) : payload;
+      var plain = top.toNumber(), steps = left.toNumber();
+      // at e^(1/e) itself a value takes thousands of steps to pass e, or to settle
+      for (var done = 0; done < steps && done < 1e5 && plain < 1e300; done++) {
+        var next = Math.pow(base, plain);
+        if (next === plain) return new MetaNum(plain);
+        if (next === Infinity) break;                  // past the double range: go on below
+        plain = next;
+      }
+      if (done > 0) top = new MetaNum(plain);
+      if (done === steps || done === 1e5) return top;
+      left = left.sub(done);
+      while (left.gt(MetaNum.ZERO) && top.lt(MetaNum.E_MAX_SAFE_INTEGER)) {
+        top = x.pow(top);
+        left = left.sub(MetaNum.ONE);
+      }
+      return left.eq(MetaNum.ZERO) ? top : MetaNum.TEN.tetr(top.slog(10).add(left));
+    }
+    if (payload.neq(MetaNum.ONE)) other = other.add(payload.slog(x));
+    if (other.isNaN()) return MetaNum.NaN.clone();
     if (other.sign === -1 || other.sign === -2) {
       if (other.eq(-1)) return MetaNum.ZERO.clone();
       return MetaNum.NaN.clone();
