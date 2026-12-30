@@ -1,5 +1,5 @@
-// Author: dlsdl v2.2.1
-// v2.2.1: Fix tower-height encoded elementary operations (#35), factorial/gamma log-domain evaluation (#36), slog closed-form continuity (#37), fractional-height construction at k>=20 (#38), letter notation at k>=21 (#39), ordinal-level fractional-y evaluation (#40), i100 marker generalization and nearest-y fallback (#41), Hardy successor application count (#42), iteraperiate parameter sensitivity (#43)
+// Author: dlsdl v2.2.2
+// v2.2.2: Fix iteratedlog returned its input for most values, eq_tolerance ignored E levels and reciprocals, lambertw of negative and of tiny values, afford*Series was NaN for large resources, fromBigInt of 18 or more digits, Infinity and NaN were saved as null and loaded as 0, slog of values between 0 and 1 overflowed the stack
 // Code snippets and templates from format-omeganum.js
 // Uses dlsdl's Letter Notation (see README.md)
 

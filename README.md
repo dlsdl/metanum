@@ -1149,6 +1149,7 @@ Every hyperoperation is stored EXACTLY while it fits the array budget and approx
 
 # Changelog
 
+- 2026-12-30 v2.2.2 Fix iteratedlog returned its input for most values, eq_tolerance ignored E levels and reciprocals, lambertw of negative and of tiny values, afford*Series was NaN for large resources, fromBigInt of 18 or more digits, Infinity and NaN were saved as null and loaded as 0, slog of values between 0 and 1 overflowed the stack
 - 2026-12-6 v2.2.1 Fix tower-height encoded elementary operations, factorial/gamma log-domain evaluation, slog closed-form continuity, fractional-height construction at k>=20, letter notation at k>=21, ordinal-level fractional-y evaluation, i100 marker generalization and nearest-y fallback, Hardy successor application count, iteraperiate parameter sensitivity
 - 2026-11-24 v2.2.0 Unify limit rules and fractional continuity; add iteraperiate with log/root inverses and ordinal-level root forms; fix formatting and large-base ordinal growth beyond y=100
 - 2026-10-24 v2.1.2 Fix(format): `format` now caps every display at TWO letter combinations with an αΓβ binary tail
