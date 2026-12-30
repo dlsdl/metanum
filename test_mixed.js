@@ -6128,6 +6128,10 @@ console.log("\n=== G10.89: fromString() reads what format() writes above Z ===")
   checkFormat("G10.89 1.000Bb1,000", "1.000Bb1,000", "1.000Bb1,000");
   checkFormat("G10.89 2.000Ba30", "2.000Ba30", "2.000Ba30");
   checkFormat("G10.89 Aa2.000Aa300", "Aa2.000Aa300", "Aa2.000Aa300");
+  // digits past the range of a double: not Infinity
+  var digits = new Array(401).join("1");
+  checkBool("G10.89 400 digits after the letter", MetaNum("1.000Ab" + digits).isNaN(), true);
+  checkBool("G10.89 400 digits before the letter", MetaNum(digits + "Ab5").isNaN(), true);
   checkBool("G10.89 1.000Ab100 = Ab100", MetaNum("1.000Ab100").eq("Ab100"), true);
   checkBool("G10.89 αΓβ rises with α", MetaNum("3Ad98").gt("2Ad98") && MetaNum("9.9Ad98").lt("Ad99"), true);
 })();

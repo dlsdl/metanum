@@ -7566,7 +7566,7 @@
     if (!m || !m[1] && m[3].length === 1) return null;
     if (/^Aa+$/.test(m[3]) && !m[1]) return null;                                  // read below, exactly for whole values
     var alpha = Number(m[2].replace(/,/g, "")), beta = Number(m[4].replace(/,/g, ""));
-    if (!(alpha > 0)) return null;
+    if (!(alpha > 0 && isFinite(alpha) && isFinite(beta))) return null;
     function apply(name, x) {
       if (name.length === 1) return name < "E" ? null : MetaNum.TEN.arrow(name.charCodeAt(0) - 68)(x);
       var level = [name.charCodeAt(0) - 64];
