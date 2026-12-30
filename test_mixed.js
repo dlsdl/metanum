@@ -5305,6 +5305,22 @@ console.log("\n=== G10.52 normalize: fractional base below an empty level ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.84: inverses of large values, tall towers of small bases, arrow(Infinity)
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.84: inverses of large values, tall towers of small bases, arrow(Infinity) ===");
+(function () {
+  checkBool("G10.84 hyper_log(1e30, 3, 2) is slog_3(1e30)", MetaNum.hyper_log(1e30, 3, 2).sub(MetaNum(1e30).slog(3)).abs().lt(1e-6), true);
+  checkBool("G10.84 pent_root(1e20, 2)", MetaNum(1e20).pent_root(2).pent(2).log10().sub(20).abs().lt(1e-3), true);
+  checkBool("G10.84 linear_sroot undoes tetr", MetaNum(1000).tetr(2.5).linear_sroot(2.5).sub(1000).abs().lt(1e-3), true);
+  checkBool("G10.84 1.445^^1000 >= 1.445^^101.5", MetaNum(1.445).tetr(1000).gte(MetaNum(1.445).tetr(101.5)), true);
+  checkBool("G10.84 slog of ee450 to base ee400", MetaNum("ee450").slog("ee400").sub(1).abs().lt(0.01), true);
+  checkBool("G10.84 the height counts for bases past 2^53", MetaNum("1e500").arrow(20)(3).gt(MetaNum("1e500").arrow(20)(2)), true);
+  checkBool("G10.84 the base counts there too", MetaNum("e310").arrow(21)(3).gt(MetaNum("e308").arrow(21)(3)), true);
+  checkBool("G10.84 10{Infinity}3", MetaNum(10).arrow(Infinity)(3).isInfinite(), true);
+  checkBool("G10.84 2{Infinity}2 is 4", MetaNum(2).arrow(Infinity)(2).toNumber() === 4, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.77: tetrate with a payload, or a huge height, for bases up to e^(1/e)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.77: tetrate with a payload, or a huge height, for bases up to e^(1/e) ===");
