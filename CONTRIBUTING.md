@@ -23,6 +23,7 @@ npm test
 
 ```bash
 node test_mixed.js
+node test_mixed.js --quiet   # failures only
 ```
 
 The suite prints one `PASS` / `FAIL` line per assertion and exits non-zero on failure. `node docs/repro/issue-17.js` replays the historical defects tracked in issue #17.

@@ -39,8 +39,16 @@ function checkRT(name, input) {
 var GATE_COUNTS = { fail: 0, error: 0 };
 (function () {
   var rawLog = console.log;
+  // --quiet: only failures with their details, and the final GATE line (the full log is 270 KB)
+  var quiet = typeof process !== "undefined" && process.argv && process.argv.indexOf("--quiet") > 0;
+  var show = !quiet;
   console.log = function () {
     var first = arguments[0];
+    if (quiet) {
+      if (/^(FAIL|ERROR|GATE) \|/.test(first)) show = true;
+      else if (!/^ /.test(first)) show = false;
+      if (!show) return;
+    }
     if (typeof first === "string") {
       if (first.indexOf("FAIL |") === 0) GATE_COUNTS.fail++;
       else if (first.indexOf("ERROR |") === 0) GATE_COUNTS.error++;
