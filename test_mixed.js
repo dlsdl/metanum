@@ -4486,7 +4486,7 @@ console.log("\n=== G9.9 domain boundaries, multi/no-solution, invalid and non-fi
     checkInverseCase({ caseId: "G9.9.10", requirement: "12.1 / spec 5.3.1(11) NaN => invalid-input and ±Infinity => non-finite-input in every position of c/n/α/b for generic and named entries; default calls return NaN",
       operation: "all", direction: "log+root", call: function () { return MetaNum.hyper_log(NaN, 2, 2, D); }, expect: { status: "invalid-input", isNaN: true, check: function () { return q; } } });
   })();
-  // invalid strings / levels (spec 4.3.2, 5.3.1(12)): the constructor's silent 0 must not be solved as 0
+  // invalid strings / levels (spec 4.3.2, 5.3.1(12)): text the constructor cannot read must not be solved as a number
   (function () {
     var q = [];
     [["abc", 2, 2], ["", 2, 2], ["12abc", 2, 2], [2, "abc", 2], [2, 2, "abc"], [2, "1e", 2]].forEach(function (args) {
@@ -4496,7 +4496,7 @@ console.log("\n=== G9.9 domain boundaries, multi/no-solution, invalid and non-fi
     var r0 = MetaNum.hyper_log("0", 2, 0, D), rv = MetaNum.inv_aperiote("abc", 10, D), rn = MetaNum.aperiote_root("abc", 15, D), ri = MetaNum("abc").hyper_log(2)(2, D);
     if (!r0.value.eq(0)) q.push("string \"0\" must still be the number 0: " + r0.status);
     if (rv.status !== "invalid-input" || rn.status !== "invalid-input") q.push("named invalid string " + rv.status + "/" + rn.status);
-    if (ri.status === "invalid-input") q.push("unexpected");
+    if (ri.status !== "invalid-input") q.push("MetaNum(\"abc\") is NaN, so its inverse is invalid-input: " + ri.status);
     [[-1], [-0.5], ["abc"], ["2x"]].forEach(function (lv) { var r = MetaNum.hyper_log(2, 2, lv[0], D); if (r.status !== "invalid-level" && r.status !== "invalid-input") q.push("level " + lv[0] + " -> " + r.status); });
     checkInverseCase({ caseId: "G9.9.11", requirement: "12.1 / spec 4.3.2 invalid strings => invalid-input NaN (never solved as the constructor's silent 0); negative/unknown levels => invalid-level, never rounded",
       operation: "hyper_log", direction: "log", call: function () { return MetaNum.hyper_log("abc", 2, 2, D); }, expect: { status: "invalid-input", isNaN: true, check: function () { return q; } } });
@@ -4919,6 +4919,34 @@ console.log("\n=== G10.78: fromString() of standard number text ===");
     same(v.toString(), v);
     same(v.neg().toString(), v.neg());
   });
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.79: text that is not a number gives NaN
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.79: fromString() of invalid text is NaN ===");
+(function () {
+  ["hello", "undefined", "null", "abc123", "f5x", "1e10x", "1.2.3", "1e", "E", "F", "--", "5Aa", "Aa", "!", "1/", "1/hello", "E-x",
+    "10^", "^3", "10^x", "2^^", "10{4}", "18\u03B53x", "hello [5]", "[5] hello", "1e5 6", "{", "1e1e", "0x", "[e]", "[---]", "[1.2.3]", "[10]]", "[[10]", "[1,,2]", "[1 0]", "!hello{5}"].forEach(function (text) {
+    checkBool("G10.79 " + JSON.stringify(text) + " is NaN", MetaNum(text).isNaN(), true);
+  });
+  // still read
+  [["", 0], ["  ", 0], ["0", 0], ["-0", 0], ["0.0", 0], ["1,000", 1000], [" 5 ", 5], ["--5", 5], [".5", 0.5], ["5.", 5], ["0x10", 16], ["[5]", 5], ["ee1", 1e10], ["E2", 100]].forEach(function (p) {
+    checkBool("G10.79 " + JSON.stringify(p[0]) + " is " + p[1], MetaNum(p[0]).toNumber(), p[1]);
+  });
+  var start = Date.now();
+  ["[" + " ".repeat(20000) + "x", "[1]".repeat(10000) + "x", "!" + "Aa".repeat(10000) + "x{5}"].forEach(function (text) { MetaNum(text); });
+  checkBool("G10.79 long malformed text takes under a second", Date.now() - start < 1000, true);
+  // everything toString() and format() write is still read
+  var unread = [];
+  ["0", "1e-400", "1e400", "F5", "F1e20", "GF5", "Z10", "Aa5", "Aa50", "Ab3", "Ba4", "!Aa3", "@Aa1", "2\u03B51", "18\u03B53"].forEach(function (text) {
+    var v = MetaNum(text);
+    [v, v.rec(), v.neg()].forEach(function (w) {
+      if (text === "0") w = MetaNum(0);
+      if (MetaNum(w.toString()).isNaN()) unread.push("toString " + w.toString().slice(0, 40));
+    });
+  });
+  checkBool("G10.79 toString() text is read" + (unread.length ? ": " + unread.join(" | ") : ""), unread.length, 0);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
