@@ -2174,6 +2174,19 @@
     var y = other.toNumber();
     var f = Math.floor(y);
     var r = x.pow(y - f);
+    // A base just above e^(1/e) needs hundreds of levels to leave the doubles; the
+    // loop below stops at 100 and took that for a tower that had settled.
+    if (isSimple(x) && isSimple(r) && f > 90) {
+      var xv = magnitudeOf(x), rv = magnitudeOf(r);
+      for (var pre = 0; pre < 1e6 && f > 0; pre++) {
+        var rn = Math.pow(xv, rv);
+        if (rn === rv) return new MetaNum(rv);
+        if (!(rn < 1e10)) break;
+        rv = rn;
+        f--;
+      }
+      r = new MetaNum(rv);
+    }
     for (var i = 0; f !== 0 && r.lt(MetaNum.E_MAX_SAFE_INTEGER) && i < 100; i++) {
       if (f > 0) {
         r = x.pow(r);
@@ -2327,12 +2340,14 @@
     if (x.eq(MetaNum.ONE)) return MetaNum.ONE.clone();
     if (x.lt(MetaNum.ZERO)) return MetaNum.NaN.clone();
     if (x.gt(MetaNum.ONE)) {
+      var solved = MetaNum.hyper_root(x, other, 2);
+      if (!solved.isNaN() && solved.isFinite()) return solved;
       // Find upper bound
       var upperBound;
       if (degreeNum <= 1) {
         upperBound = x.root(degreeNum);
       } else if (x.gte(MetaNum.tetr(10, other))) {
-        upperBound = x.iteratedlog(other, Math.floor(degreeNum) - 1);
+        upperBound = x.iteratedlog(10, Math.floor(degreeNum) - 1);
       } else {
         upperBound = new MetaNum(10);
       }
@@ -2421,7 +2436,7 @@
         x = MetaNum.pow(base, x);
         r--;
       } else if (x.lte(1)) {
-        return new MetaNum(r + x.array[0][0] - 1);
+        return new MetaNum(r + x.toNumber() - 1);
       } else {
         r++;
         x = x.logBase(base);
@@ -2906,6 +2921,12 @@
     var t = this.clone();
     arrows = new MetaNum(arrows);
     if (arrows.sign === -1 || arrows.sign === -2) return function () { return MetaNum.NaN.clone(); };
+    if (arrows.isInfinite()) return function (other) {
+      other = new MetaNum(other);
+      if (t.isNaN() || other.isNaN() || !t.gte(MetaNum.ONE) || other.sign < 0) return MetaNum.NaN.clone();
+      if (other.lte(MetaNum.ONE) || t.eq(MetaNum.ONE)) return t.pow(other);
+      return t.eq(2) && other.eq(2) ? new MetaNum(4) : MetaNum.POSITIVE_INFINITY.clone();
+    };
     if (!arrows.isint()) {
       // Fractional hyperoperation level — geometric interpolation (README
       // rule (i)): level n+f is the (n+1)-level op on the interpolated argument
@@ -3103,7 +3124,7 @@
         // and the top composition (x{L-1})^(y-1)(x) is recorded as one row:
         // aperiote(1.5e16,1187) = (1.5e16{1186})^1186 (10^16.176…)
         //   → [[16.176…,1],[1186,1186]].
-        if (isFinite(xBase) && xBase > MAX_SAFE_INTEGER) {
+        if (xBase > MAX_SAFE_INTEGER && !t.isInfinite()) {
           var bigRes = new MetaNum(0);
           bigRes.sign = 1;
           bigRes.layer = 0;
@@ -3117,7 +3138,11 @@
           var bigY = isFinite(yBase) ? yBase : MAX_SAFE_INTEGER;
           var bigTop = Math.max(bigY - 1, 1);
           if (bigTop > MAX_SAFE_INTEGER) bigTop = MAX_SAFE_INTEGER;
-          bigRes.array.push([bigTop, arrowsNum - 1]);
+          if (arrowsNum - 1 >= MetaNum.maxCols) bigRes.array.push([bigTop, arrowsNum - 1]);
+          else {
+            while (bigRes.array[0].length < arrowsNum) bigRes.array[0].push(0);
+            bigRes.array[0][arrowsNum - 1] += bigTop;
+          }
           bigRes.normalize();
           return bigRes;
         }
@@ -4088,6 +4113,16 @@
     return candidate;
   }
 
+  // Equal up to rounding, after as many log10 as it takes to reach a double
+  function nearlySame(a, b) {
+    for (var i = 0; i < 8; i++) {
+      var x = a.toNumber(), y = b.toNumber();
+      if (isFinite(x) && isFinite(y)) return Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y), 1);
+      a = a.log10(); b = b.log10();
+    }
+    return false;
+  }
+
   function solveRealBracket(ctx, evaluator, target, branch) {
     var built = buildInitialBracket(ctx, evaluator, target, branch);
     var expanded = expandBracket(ctx, evaluator, target, branch, built);
@@ -4118,6 +4153,15 @@
             status: "approximate", value: new MetaNum(stagnant.x), method: "real-bracket", residual: stagnant.residual,
             termination: "stagnated", message: "representation resolution reached with a reproducing endpoint",
             evidence: "representation-level", representationLevel: true
+          });
+        }
+        // Neighbouring doubles on both sides of the target, with values next to it:
+        // the answer to full precision. (At a jump the values are not close.)
+        if (bracket.coordinate === "number" && nearlySame(loEval.value, target) && nearlySame(hiEval.value, target)) {
+          return finalizeInverseResult(ctx, {
+            status: "approximate", value: new MetaNum(lo), method: "real-bracket", residual: loEval.residual,
+            termination: "converged", message: "neighbouring doubles bracket the target",
+            evidence: "numerical-experiment"
           });
         }
         return inverseFailure(ctx, "stagnated", "midpoint-not-interior", "the bracket midpoint reached representation resolution");
