@@ -5572,6 +5572,25 @@ console.log("\n=== G10.42 Issue #42: Hardy successor application count ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.70: format() of large heights at levels 20 to 22
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.70: format() of large heights at levels 20 to 22 ===");
+(function () {
+  // From level 20 the height past 2^53 was written as a repeat count: 10{20}10^16 was
+  // "X1.204E2" (E applied twice to 1.204), which reads as 120. Level 19 is the reference.
+  var letters = { 20: "X", 21: "Y", 22: "Z" };
+  ["1e16", "1.5e16", "1e25", "1e300", "1e400", "ee20", "F1e20", "G5"].forEach(function (h) {
+    var ref = format(MetaNum(10).arrow(19)(MetaNum(h)));
+    [20, 21, 22].forEach(function (k) {
+      checkBool("G10.70 10{" + k + "}" + h + " prints like level 19 (" + ref + ")",
+        format(MetaNum(10).arrow(k)(MetaNum(h))), ref.replace(/^W/, letters[k]));
+    });
+  });
+  checkFormat("G10.70 10{20}10^16", MetaNum(10).arrow(20)(1e16), "X1.000E16");
+  checkFormat("G10.70 10{20}100 (unchanged)", MetaNum(10).arrow(20)(100), "1.000X100");
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.43 Issue #43: iteraperiate parameter sensitivity
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
