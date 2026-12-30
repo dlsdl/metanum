@@ -6116,6 +6116,23 @@ console.log("\n=== G10.64: NaN and Infinity through JSON ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.89: fromString() reads the letters above Z that format() writes
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.89: fromString() reads what format() writes above Z ===");
+(function () {
+  // All of these were NaN
+  ["3.000Ad98", "1.000Ab100", "2.500Ba50", "4.472Ba19", "1.000Bb1,000", "BaBa1.020J20", "Aa2.000Aa300", "-3.000Ad98"].forEach(function (text) {
+    checkBool("G10.89 " + text + " is a number", !MetaNum(text).isNaN(), true);
+  });
+  checkFormat("G10.89 3.000Ad98", "3.000Ad98", "3.000Ad98");
+  checkFormat("G10.89 1.000Bb1,000", "1.000Bb1,000", "1.000Bb1,000");
+  checkFormat("G10.89 2.000Ba30", "2.000Ba30", "2.000Ba30");
+  checkFormat("G10.89 Aa2.000Aa300", "Aa2.000Aa300", "Aa2.000Aa300");
+  checkBool("G10.89 1.000Ab100 = Ab100", MetaNum("1.000Ab100").eq("Ab100"), true);
+  checkBool("G10.89 αΓβ rises with α", MetaNum("3Ad98").gt("2Ad98") && MetaNum("9.9Ad98").lt("Ad99"), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.49: K04 — base 1 collapses to 1 for high finite arrow and aperiote
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.49: K04 base-1 arrow and aperiote collapse ===");

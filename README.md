@@ -37,6 +37,7 @@ const d = MetaNum.fromString("1F5");            // tetration: 10^^5
 const e = MetaNum.fromString("E100#2");           // Hyper-E: 10^10^100 (googolplex)
 const f = MetaNum.fromString("GF^2 E^3 123");     // letter notation
 const g = MetaNum.fromString("Aa100");            // letter notation
+const r = MetaNum.fromString("3.000Ad98");        // text written by format(), to the digits shown
 const n = MetaNum.fromString("hello");            // NaN: text that is not a number (it was 0 up to v2.2.2)
 const h = MetaNum.fromString("[[10], [1, 3]]");   // bracket notation
 

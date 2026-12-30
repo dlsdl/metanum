@@ -7544,6 +7544,43 @@
     }
     return value;
   }
+  // The letter of `level` at a real x. Letters ending in "a" are 10{λ[x]}10, and the next one is Γ(n + h) = P^n(10^h)
+  // for the letter P before it. (Between whole numbers 10{ω+1}x is not that: there 10{ω}y is 10{y}y.)
+  function letterValue(level, x) {
+    if (!isNumeric(x)) return Q._hyperopFromOrdinal(MetaNum.TEN, x, level);
+    if (level[0] === 0) return atLimitLevel(level, x);
+    var height = x.toNumber(), n = Math.floor(height + 1e-12), before = level.slice();
+    if (n < 1 || height - n < 1e-12) return Q._hyperopFromOrdinal(MetaNum.TEN, n < 1 ? x : new MetaNum(n), level);
+    before[0]--;
+    var value = letterValue(before, new MetaNum(Math.pow(10, height - n)));
+    for (n--; n > 0 && isNumeric(value); n--) value = letterValue(before, value);
+    if (n > 0) { value = letterValue(before, value); n--; }
+    return n > 0 ? Q._applyOrdinalRows(value, before, n) : value;
+  }
+
+  // What format() writes above Z: [letters]αΓβ, "3.000Ad98", "BaBa1.020J2".
+  // αΓβ is Γ(β + log10 α), with log5(α/2) for the letters that end in "a"; the letters in front are applied to it
+  // from the right. Null for text of another form.
+  function readDisplayText(text) {
+    var m = text.match(/^((?:[A-Z][a-z]*)*)(\d[\d,]*(?:\.\d+)?)([A-Z][a-z]*)(\d[\d,]*)$/);
+    if (!m || !m[1] && m[3].length === 1) return null;
+    if (/^Aa+$/.test(m[3]) && !m[1]) return null;                                  // read below, exactly for whole values
+    var alpha = Number(m[2].replace(/,/g, "")), beta = Number(m[4].replace(/,/g, ""));
+    if (!(alpha > 0)) return null;
+    function apply(name, x) {
+      if (name.length === 1) return name < "E" ? null : MetaNum.TEN.arrow(name.charCodeAt(0) - 68)(x);
+      var level = [name.charCodeAt(0) - 64];
+      for (var j = 1; j < name.length; j++) level.unshift(name.charCodeAt(j) - 97);
+      return level.length + 1 > MetaNum.maxCols ? null : letterValue(level, x);
+    }
+    var limit = m[3].length > 1 && m[3].slice(-1) === "a";
+    var value = m[3] === "E" ? readInner(alpha + "e" + beta)
+      : m[3].length === 1 && alpha >= 10 ? readInner(m[2] + m[3] + m[4]) : apply(m[3], new MetaNum(Math.max(0, beta + (limit ? Math.log(alpha / 2) / Math.log(5) : Math.log10(alpha)))));
+    var names = m[1].match(/[A-Z][a-z]*/g) || [];
+    for (var i = names.length - 1; i >= 0 && value !== null; i--) value = apply(names[i], value);
+    return value;
+  }
+
   // 10{λ[x]}10
   function atLimitLevel(level, x) {
     var at = fsCoeffs(level, x.toNumber());
@@ -7621,6 +7658,9 @@
       var marked = readInner(s.slice(0, -2)).rec();
       return negateIt ? marked.neg() : marked;
     }
+
+    var displayed = readDisplayText(s);
+    if (displayed !== null) return negateIt ? displayed.neg() : displayed;
 
     // break_eternity's "(e^N)x": N times 10^ on x
     var repeated = s.match(/^\(e\^(\d+)\)(.+)$/i);
