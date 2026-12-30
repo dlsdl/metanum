@@ -301,6 +301,8 @@
     var len = places + 1;
     var numDigits = Math.ceil(Math.log10(Math.abs(value)));
     if (numDigits < 100) numDigits = 0;
+    // no digits past the places asked for: rounding would only disturb the last bits
+    if (numDigits === 0 && Math.abs(value) * Math.pow(10, len) > MAX_SAFE_INTEGER) return value;
     var rounded = Math.round(value * Math.pow(10, len - numDigits)) * Math.pow(10, numDigits - len);
     return parseFloat(rounded.toFixed(Math.max(len - numDigits, 0)));
   };
@@ -6999,28 +7001,37 @@
     return formatter(this, precision, small);
   };
 
+  // Up to the double range these are Number's own; toFixed there writes every digit.
+  // Above it a number 10^e still has an exponential form; larger ones have none.
+  function numberText(x, write, exponential) {
+    if (x.sign === -1 || x.sign === -2) return "-" + numberText(x.abs(), write, exponential);
+    if (x.isNaN()) return "NaN";
+    if (x.isInfinite()) return "Infinity";
+    var plain = x.toNumber();
+    if (isFinite(plain)) return write(plain);
+    var r0 = x.array[0];
+    if (!exponential || x.layer > 0 || x.array.length > 1 || r0.length !== 2 || r0[1] !== 1 || r0[0] >= 1e15) return x.toString();
+    var mantissa = Math.pow(10, r0[0] % 1), exponent = Math.floor(r0[0]);
+    var text = exponential(mantissa);
+    if (parseFloat(text) >= 10) { text = exponential(1); exponent++; }
+    return text.replace(/e.*$/, "") + "e+" + exponent;
+  }
+
   P.toExponential = function (places) {
-    if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toExponential(places);
-    if (this.isNaN()) return "NaN";
-    if (this.isInfinite()) return "Infinity";
-    if (isSimple(this)) return this.toNumber().toExponential(places);
-    return this.toString();
+    return numberText(this, function (v) { return v.toExponential(places); }, function (m) { return m.toExponential(places); });
   };
 
   P.toFixed = function (places) {
-    if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toFixed(places);
-    if (this.isNaN()) return "NaN";
-    if (this.isInfinite()) return "Infinity";
-    if (isSimple(this)) return this.toNumber().toFixed(places);
-    return this.toString();
+    return numberText(this, function (v) {
+      if (Math.abs(v) < 1e21) return v.toFixed(places);
+      return BigInt(v).toString() + (places > 0 ? "." + "0".repeat(places) : "");
+    });
   };
 
   P.toPrecision = function (places) {
-    if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toPrecision(places);
-    if (this.isNaN()) return "NaN";
-    if (this.isInfinite()) return "Infinity";
-    if (isSimple(this)) return this.toNumber().toPrecision(places);
-    return this.toString();
+    return numberText(this, function (v) { return v.toPrecision(places); }, function (m) {
+      return places === undefined ? String(m) : m.toPrecision(places);
+    });
   };
 
   P.toHyperE = function () {
@@ -7133,6 +7144,8 @@
     } catch (e) {
       throw Error(invalidArgument + "Invalid JSON string");
     }
+    // serializeMode 1 writes toString() text
+    if (typeof parsedObject === "string") return MetaNum.fromString(parsedObject);
     return MetaNum.fromObject(parsedObject);
   };
 

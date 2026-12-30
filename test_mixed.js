@@ -6090,6 +6090,24 @@ console.log("\n=== G10.47: huge * (1/huge) cancellation ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.85: toString, toFixed and toExponential of large numbers, serializeMode 1
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.85: toString, toFixed and toExponential of large numbers, serializeMode 1 ===");
+(function () {
+  checkBool("G10.85 toString keeps 15 digits", MetaNum("E123456789012345").toString(), "E123456789012345");
+  checkBool("G10.85 toFixed past 2^53", MetaNum(1e20).toFixed(2), "100000000000000000000.00");
+  checkBool("G10.85 toFixed below 2^53", MetaNum(1234.5).toFixed(2), "1234.50");
+  checkBool("G10.85 toPrecision", MetaNum(1e20).toPrecision(5), "1.0000e+20");
+  checkBool("G10.85 toExponential past the doubles", MetaNum("1e400").toExponential(3), "1.000e+400");
+  checkBool("G10.85 values with no such form stay toString()", MetaNum("F5").toFixed(2), MetaNum("F5").toString());
+  var mode = MetaNum.serializeMode;
+  MetaNum.serializeMode = 1;
+  var text = JSON.stringify(MetaNum("1e400"));
+  MetaNum.serializeMode = mode;
+  checkBool("G10.85 fromJSON reads what serializeMode 1 writes", MetaNum.fromJSON(text).eq(MetaNum("1e400")), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.65: fromBigInt past 17 digits
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.65: fromBigInt past 17 digits ===");
