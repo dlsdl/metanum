@@ -4859,6 +4859,69 @@ console.log("\n=== G10.48 toString round-trip: spaced chains and array notation 
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.78: standard number text that was read as 0
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.78: fromString() of standard number text ===");
+(function () {
+  function same(text, want) { checkBool("G10.78 " + (text.length > 40 ? text.slice(0, 12) + "… (" + text.length + " characters)" : text), MetaNum(text).eq(want), true); }
+  var ten = MetaNum.TEN;
+  same("1e+400", MetaNum("1e400"));
+  same("-1.5e+400", MetaNum("-1.5e400"));
+  same("1e+21", MetaNum(1e21));
+  same("1e10+11", MetaNum(10000000011));          // still a sum
+  same("1e1e10", ten.pow(1e10));
+  same("1e-1e10", ten.pow(1e10).rec());
+  same("-1e1e10", ten.pow(1e10).neg());
+  same("10^10", MetaNum(1e10));
+  same("2^3", MetaNum(8));
+  same("2^3^2", MetaNum(512));
+  same("10^-3", MetaNum(0.001));
+  same("-2^2", MetaNum(-4));
+  same("10^1e400", ten.pow(MetaNum("1e400")));
+  same("10^^3", ten.tetr(3));
+  same("10^^2.5", ten.tetr(2.5));
+  same("10^^1e20", ten.tetr(MetaNum("1e20")));
+  same("10^^^3", ten.arrow(3)(3));
+  same("10{4}3", ten.arrow(4)(3));
+  same("3{25}3", MetaNum(3).arrow(25)(3));
+  same("1" + "0".repeat(309), MetaNum("1e309"));
+  same("-25" + "0".repeat(400), MetaNum("-2.5e401"));
+  same("0." + "0".repeat(399) + "1", MetaNum("1e-400"));
+  same("E1" + "0".repeat(309), ten.pow(MetaNum("1e309")));
+  same("F1" + "0".repeat(309), ten.tetr(MetaNum("1e309")));
+  same("1e400^2", MetaNum("1e800"));
+  same("1e-400^-1", MetaNum("1e400"));
+  same("10^+2", MetaNum(100));
+  same("1e0e5", MetaNum(1));
+  same("1e1" + "0".repeat(309), ten.pow(MetaNum("1e309")));
+  same("10^".repeat(50) + "10", ten.tetr(51));
+  ["10^".repeat(2000) + "2", "1e".repeat(2000) + "1", "10" + "\u207B\u00B9".repeat(2000)].forEach(function (text) {
+    checkBool("G10.78 a chain of 2000 does not overflow the stack", MetaNum(text) instanceof MetaNum, true);
+  });
+  // hardy() reads the digits past the double range as text
+  var prev = null, bad = 0;
+  for (var e = 300; e < 3000; e += 37.31) {
+    var h = MetaNum.hardy(ten.pow(e));
+    if (h.isNaN() || prev && !h.gt(prev)) bad++;
+    prev = h;
+  }
+  checkBool("G10.78 hardy(10^e) grows for e from 300 to 3000", bad, 0);
+  checkBool("G10.78 hardy(10^250000.4) returns", MetaNum.hardy(ten.pow(250000.4)).gt(prev), true);
+  // malformed text is read in linear time
+  var start = Date.now();
+  ["0".repeat(40000) + "x", "1".repeat(40000) + "x", "10{" + "9".repeat(310) + "}3", "2^".repeat(40) + "x"].forEach(function (text) { MetaNum(text); });
+  checkBool("G10.78 long malformed text takes under a second", Date.now() - start < 1000, true);
+  // toString() marks a reciprocal past the double range with ⁻¹
+  ["F5", "F1e20", "GF5", "Z10", "Ab3", "@Aa1"].forEach(function (text) {
+    var v = MetaNum(text);
+    same(v.toString(), v);
+    v = v.rec();
+    same(v.toString(), v);
+    same(v.neg().toString(), v.neg());
+  });
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.51 Hyper-E prefix forms: k leading E's are k applications of 10^
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.51 Hyper-E prefix forms ===");
