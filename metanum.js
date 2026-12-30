@@ -7187,6 +7187,15 @@
     return negateIt ? x.neg() : x;
   };
 
+  // Text inside text ("10^10^10", "1e1e10", "F5⁻¹"); NaN for a chain so long that
+  // reading it would overflow the stack.
+  var textDepth = 0;
+  function readInner(text) {
+    if (textDepth >= 100) return MetaNum.NaN.clone();
+    textDepth++;
+    try { return MetaNum.fromString(text); } finally { textDepth--; }
+  }
+
   Q.fromString = function (input) {
     if (typeof input !== "string") throw Error(invalidArgument + "Expected String");
 
@@ -7232,6 +7241,24 @@
       return x;
     }
 
+    // The reciprocal mark toString() writes for 1/x past the double range
+    if (s.length > 2 && s.slice(-2) === "\u207B\u00B9") {
+      var marked = readInner(s.slice(0, -2)).rec();
+      return negateIt ? marked.neg() : marked;
+    }
+
+    // "! [10,8] [1,2]": the layer symbol toString() puts before array notation
+    var symbolRows = s.match(/^([!@#\$%&~<>?])\s+(\[.*)$/);
+    if (symbolRows) {
+      var rowsValue = MetaNum.fromString(symbolRows[2]);
+      rowsValue.layer += "!@#$%&~<>?".indexOf(symbolRows[1]) + 1;
+      if (negateIt) rowsValue.sign = -rowsValue.sign;
+      return rowsValue.normalize();
+    }
+
+    // "1e+400": the sign adds nothing, and only the double range was read with it
+    s = s.replace(/(\d[eE])\+(?=\d)/g, "$1");
+
     // Hyper-E argument form: Ea#b = b applications of 10^ to a
     // (E16 = 10^16, E100#2 = 10^10^100, E1#16 = 10^^16).
     var hMatch = s.match(/^E([0-9]+(?:\.[0-9]+)?)#([0-9]+)$/);
@@ -7248,7 +7275,7 @@
     if (s.indexOf('+') > 0) {
       var sumParts = s.split('+');
       if (sumParts.length === 2 && sumParts[0] !== '' && sumParts[1] !== '' &&
-          !/[eE]$/.test(sumParts[0]) && !/[eE]$/.test(sumParts[1])) {
+          !/[eE^}]$/.test(sumParts[0]) && !/[eE]$/.test(sumParts[1])) {
         var sumA = Q.fromString(sumParts[0].trim());
         var sumB = Q.fromString(sumParts[1].trim());
         if (!sumA.isNaN() && !sumB.isNaN()) {
@@ -7601,6 +7628,28 @@
           eDashResult.sign = eDashResult.sign === 2 ? -2 : eDashResult.sign === -2 ? 2 : eDashResult.sign;
         }
         return eDashResult.normalize();
+      }
+
+      // Operators between plain numbers, right to left: 10^3^2, 2^^3, 10^^^5,
+      // 10{4}3. Whole towers up to 100 stay with the branch below.
+      var opMatch = rem.match(/^(\d+(?:\.\d+)?(?:[eE]-?\d+)?)\s*(\^+|\{\d+\})\s*\+?([^\s^{+].*)$/);
+      if (opMatch && !(opMatch[2] === "^^" && /^\d+\s*$/.test(opMatch[3]) && Number(opMatch[3]) <= 100)) {
+        var opRight = readInner(opMatch[3]);
+        var opLevel = opMatch[2].charAt(0) === "^" ? opMatch[2].length : Number(opMatch[2].slice(1, -1));
+        if (/^-?[\d.]/.test(opMatch[3]) && !opRight.isNaN() && isFinite(opLevel)) {
+          var opValue = MetaNum.fromString(opMatch[1]).arrow(opLevel)(opRight);
+          return negateIt ? opValue.neg() : opValue;
+        }
+      }
+
+      // An exponent with its own exponent: 1e1e10 = 10^(1e10), 2e-1e5
+      var nestedE = rem.match(/^(\d+(?:\.\d+)?)[eE](-?)(\d+(?:\.\d+)?[eE].+|\d{309,})$/);
+      if (nestedE) {
+        var nestedExp = readInner(nestedE[3]);
+        if (!nestedExp.isNaN() && nestedExp.gte(MetaNum.ZERO)) {
+          var nestedValue = MetaNum.TEN.pow(nestedE[2] ? nestedExp.neg() : nestedExp).mul(Number(nestedE[1]));
+          return negateIt ? nestedValue.neg() : nestedValue;
+        }
       }
 
       var tetrMatch = rem.match(/^(\d+(?:\.\d+)?)\s*\^\^\s*(\d+(?:\.\d+)?)\s*$/);
@@ -8180,6 +8229,14 @@
             return x.normalize();
           }
         }
+        if (rem.length > 300 && /^\d*(?:\.\d*)?$/.test(rem)) {
+          var longArg = MetaNum.fromString(rem);
+          for (var li2 = prefix.length - 1; li2 >= 0; li2--) {
+            var longLevel = prefix.charCodeAt(li2) - 68;
+            if (longLevel >= 1) longArg = MetaNum.TEN.arrow(longLevel)(longArg);
+          }
+          return negateIt ? longArg.neg() : longArg;
+        }
       }
 
       // Parse scientific notation with extreme exponents (e.g., 1E-1000000, 1E1000000)
@@ -8204,6 +8261,20 @@
             return x.normalize();
           }
           // Normal range: fall through to Number() below
+        }
+      }
+
+      // Digits past the double range: 1 followed by 309 zeros, or 0.000…01
+      if (rem.length > 300 && /^\d*(?:\.\d*)?$/.test(rem)) {
+        var point = rem.indexOf(".");
+        var whole = (point < 0 ? rem : rem.slice(0, point)).replace(/^0+/, "");
+        var decimals = point < 0 ? "" : rem.slice(point + 1);
+        var first = decimals.search(/[1-9]/);
+        if (whole.length > 308) {
+          return MetaNum.fromString((negateIt ? "-" : "") + whole.charAt(0) + "." + whole.slice(1, 20) + "e" + (whole.length - 1));
+        }
+        if (whole === "" && first >= 300) {
+          return MetaNum.fromString((negateIt ? "-" : "") + decimals.charAt(first) + "." + (decimals.slice(first + 1, first + 20) || "0") + "e-" + (first + 1));
         }
       }
 
@@ -8688,7 +8759,11 @@
         return n.clone().normalize();
       }
     }
-    var s = (hStr !== null) ? hStr : String(num);
+    return Q._hardyDigits((hStr !== null) ? hStr : String(num), num);
+  };
+
+  // H_α(10) for the ordinal α that the decimal digits s spell (num: the same as a double)
+  Q._hardyDigits = function (s, num) {
     // > 1e20 arrives in scientific notation ('1e+21') — expand to the exact
     // decimal digits so the digit-reading stays monotone (issues.md v2.1:
     // hardy must support > 1e15 inputs)
@@ -8731,9 +8806,9 @@
         // has rest = 5e308 > Number.MAX_VALUE, so Number() overflowed to Infinity
         // and hardy(Infinity) collapsed the whole value to Infinity (integer
         // mantissas like hardy("1e309") kept working because their rest is 0).
-        // Recurse on the EXACT digit string instead: MetaNum parses it into the
-        // 10^v form and the digit path below reads it back exactly.
-        n1 = Q.hardy(new MetaNum(restStr));
+        // Go on with the digits themselves: through a MetaNum they would come
+        // back rounded, with new low digits at every step.
+        n1 = Q._hardyDigits(restStr.replace(/^0+/, ""), Infinity);
       }
       return Q._hardyLeading(kExp, dk, n1);
     }
