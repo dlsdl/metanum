@@ -4948,6 +4948,25 @@ console.log("\n=== G10.35 Issue #35: tower-height encoded elementary operations 
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.72: a mantissa that rounds up to 10 carries into the exponent or height
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.72: format() carries a mantissa that rounds to 10 ===");
+(function () {
+  checkFormat("G10.72 9.99996e11 (was 10.000E11)", MetaNum(9.99996e11), "1.000E12");
+  checkFormat("G10.72 -9.99996e11", MetaNum(-9.99996e11), "-1.000E12");
+  checkFormat("G10.72 9.9994e11 stays below", MetaNum(9.9994e11), "9.999E11");
+  checkFormat("G10.72 10^^7.99999 (was 10.000F7)", MetaNum(10).tetr(7.99999), "1.000F8");
+  checkFormat("G10.72 1,010 has no mantissa", MetaNum(1010), "1,010");
+  // no text over a range of values keeps a mantissa of 10
+  var bad = 0;
+  for (var e = 10; e < 400; e += 13) for (var d = 1e-3; d > 1e-9; d /= 3) {
+    if (/(^|[^\d.,])10(\.0+)?[A-Z]/.test(format(MetaNum(10).pow(e - d)))) bad++;
+    if (/(^|[^\d.,])10(\.0+)?[A-Z]/.test(format(MetaNum(10).tetr(e - d)))) bad++;
+  }
+  checkBool("G10.72 no mantissa of 10 in 10^(e-d) and 10^^(e-d)", bad, 0);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.53 pow(): results in the subnormal double range (1e-308 .. 5e-324)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.53 pow results in the subnormal double range ===");

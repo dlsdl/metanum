@@ -944,6 +944,16 @@ function letterMantissaPrecision(level) {
     return FORMAT_OPTIONS.multiLetterDigits | 0
 }
 
+// A mantissa that rounds up to 10 belongs to the next β: 9.99996E11 is "1.000E12", not "10.000E11".
+// Letters ending in "a" have mantissas in [2, 10), so there the next β starts at 2.
+function carryMantissa(text) {
+    return text.replace(/(^|[^\d.,])10(\.0+)?([A-Z][a-z]*)([\d,]+)$/, function (all, before, zeros, letter, beta) {
+        let next = Number(beta.replace(/,/g, "")) + 1
+        if (!Number.isSafeInteger(next)) return all
+        return before + (/a$/.test(letter) ? "2" : "1") + (zeros || "") + letter + commaFormat(next)
+    })
+}
+
 // ─── Format r0 Argument (plain number) ───────────────────────────
 // Formats a plain numeric argument as either a plain number or αEβ notation. The mantissa α is always shown (even when 1.000).
 function formatR0Arg(value, precision) {
@@ -1346,7 +1356,7 @@ function formatSingleLetterType(num, precision) {
         return "-" + formatSingleLetterType(pos, precision)
     }
     if (v.lte(MetaNum.ONE)) return regularFormat(v.toNumber(), precision)
-    return ensureBinaryForm(singleLetterBody(v, precision, 0), precision)
+    return carryMantissa(ensureBinaryForm(singleLetterBody(v, precision, 0), precision))
 }
 
 // The binary-letter-canonical shape is αΓβ.
@@ -1501,7 +1511,7 @@ function formatFull(num, precision, small) {
     const saved = fullChainMode
     fullChainMode = true
     try {
-        return formatCore(num, precision === undefined ? 3 : precision, !!small)
+        return carryMantissa(formatCore(num, precision === undefined ? 3 : precision, !!small))
     } finally {
         fullChainMode = saved
     }
@@ -1515,7 +1525,7 @@ function format(num, precision, small) {
     let v = (num instanceof MetaNum) ? num.clone() : MetaNum(num)
     if (v.isNaN()) return "NaN"
     let raw = formatFull(v, p, small)
-    return binaryLetterCanonical(v, p, raw)
+    return carryMantissa(binaryLetterCanonical(v, p, raw))
 }
 
 // Post-processor: keep the first letter run, re-spell the remainder with a single letter type via formatSingleLetterType.
