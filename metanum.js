@@ -1117,6 +1117,8 @@
         return x;
       }
     }
+    // A full array gives up its lowest row, never the new top one.
+    if (x.array.length >= MetaNum.maxRows && rawLevel > x.array[1][1]) dropLowestRowExactly(x);
     if (x.array.length < MetaNum.maxRows) {
       x.array.push([count, rawLevel]);
     }
@@ -2727,44 +2729,58 @@
   // [count, level] meaning "apply 10{level} count times", sorted by level.
   // The two helpers below build such values directly from the definition.
 
-  // x{L}(n+f) for L > maxCols, a plain base x and a non-integer height
-  // 0 < y <= MAX_SAFE_INTEGER, by the library's fractional-height rule
-  //   x{L}(n+f) = (x{L-1})^n (x^f),  and  x{L}(f) = x^f for 0 < f < 1.
-  // (x{L-1})^n (z) with z = x^f in [1, x) is n-1 applications on top of
-  // x{L-1}(z), which is the same problem one level down. So the result is a
-  // cascade of rows [n-1, L-1], [floor(z1)-1, L-2], ... that ends either at
-  // level maxCols (handed to the exact r0 engine) or when the row budget is
-  // used up (the remainder is floored: everything below is beneath the
-  // precision the array can hold). Iterative, so the cost does not grow
-  // with L.
-  function fractionalHeightAboveCols(x, L, y) {
-    if (y < 1) return x.pow(y);
-    var xNum = x.toNumber();
-    var rows = [];
-    var lvl = L, z = y;
-    var budget = MetaNum.maxRows - 2;
-    var res = null;
-    while (lvl > MetaNum.maxCols) {
-      var n = Math.floor(z);
-      var f = Number((z - n).toPrecision(15));
-      if (f === 0 || f === 1) { z = n + f; break; }
-      if (budget === 0) {
-        // truncate: x{lvl}(z) is at least x{lvl}(n) = (x{lvl-1})^(n-1)(x)
-        res = MetaNum(10);
-        if (n - 1 > 0) rows.push([n - 1, lvl - 1]);
-        break;
+  // x{level}z from the definition, for a plain base x > 1 and a plain height:
+  //   x{L}h = x^h for 0 <= h <= 1,  x{L}(n+h) = (x{L-1})^n (x^h).
+  // Returns a double while the value is below 1e10, a MetaNum above. Applications
+  // of x{level-1} left over on a large value are a count at that level, so one pass
+  // down the levels is enough. `rows` is how many such counts wait above this
+  // call: past the array's capacity only the size order matters, and 10 stands
+  // for the rest (addOrdinalRow then folds the lowest rows into the base).
+  function plainArrow(t, x, level, z, rows) {
+    for (;;) {
+      if (level === 1) {
+        var power = Math.pow(x, z);
+        return power < 1e10 ? power : t.pow(z);
       }
-      if (n - 1 > 0) rows.push([n - 1, lvl - 1]);
-      z = Math.pow(xNum, f);
-      lvl -= 1;
-      budget--;
+      if (rows > MetaNum.maxRows && level > MetaNum.maxCols) return MetaNum(10);
+      var n = Math.max(Math.ceil(z) - 2, 0), first = z, l = level, value = null, settled = false;
+      z -= n;
+      // heights in (1, 2]: x{l}(1+f) = x{l-1}(x^f), one step per level
+      while (l > 1 && z > 1 && z <= 2 && !settled) {
+        var next = Math.pow(x, z - 1);
+        if (next === z || next === 1) settled = true;            // the same at every level below
+        else l--;
+        z = next;
+      }
+      if (settled || l === 1 || z <= 1) {
+        value = Math.pow(x, z);
+        if (value >= 1e10) value = t.pow(z);
+      } else if (n > 0) value = plainArrow(t, x, l, z, rows + 1);
+      else { level = l; continue; }
+      if (n === 0) return value;
+      // the n applications of x{level-1}; the last one is the next round of the loop
+      for (; n > 1 && typeof value === "number"; n--) {
+        value = nearWhole(value);
+        var up = plainArrow(t, x, level - 1, value, rows + 1);
+        if (up === value) return value;
+        value = up;
+      }
+      if (typeof value !== "number") {
+        if (level - 1 >= MetaNum.maxCols) return addOrdinalRow(value, n, level - 1);
+        var r0 = value.array[0];
+        while (r0.length < level) r0.push(0);
+        r0[level - 1] += n;
+        return value.normalize();
+      }
+      z = nearWhole(value);
+      // x{level}2 = x{level-1}x repeats itself until the steps above reach level 1
+      level = settled && z === first ? Math.min(level - 1, Math.max(level - l + 2, 1)) : level - 1;
     }
-    if (res === null) res = x.arrow(lvl)(z);
-    if (res.layer > 0) return res;
-    for (var i = rows.length - 1; i >= 0; i--) {
-      res = addOrdinalRow(res, rows[i][0], rows[i][1]);
-    }
-    return res.normalize();
+  }
+  // A rounding error above a whole height would start a chain of its own.
+  function nearWhole(v) {
+    var whole = Math.round(v);
+    return Math.abs(v - whole) < 1e-14 * whole ? whole : v;
   }
 
   // 10{L}(X) for L >= maxCols and a finite X beyond MAX_SAFE_INTEGER: one
@@ -2876,7 +2892,8 @@
             // integer argument so the "only array[0][0] is fractional" contract
             // holds (floor is exact again at f = 1, where θ = y)
             var ti = Math.max(1, Math.floor(theta.toNumber()));
-            if (isFinite(ti)) res = self.arrow(lev1)(new MetaNum(ti));
+            // x{n+f}y is at least x{n}y; the floor above can fall below it (50.1{50.1}50.1 was 50.1)
+            if (isFinite(ti)) res = self.arrow(lev1)(new MetaNum(ti)).max(target);
           }
           return res;
         };
@@ -2950,20 +2967,20 @@
       //     ranks differently from the expanded one (so
       //     10{20}(10{21}3) != 10{21}4 and 10{22}(10{25}3) < 10{25}3), or
       //     clamped the count to MAX_SAFE_INTEGER;
-      //   - a fractional height on a whole base: lost above maxCols + 10,
-      //     written as a fractional row count above 100, and treated as
-      //     >= 1 below 1.
+      //   - a height or base that is not whole: lost above maxCols + 10,
+      //     or written as a fractional row count.
       if (arrowsNum >= MetaNum.maxCols && isSimple(t) && !isSmall(t) &&
           t.toNumber() >= 2 && (other.sign === 1 || other.sign === 2)) {
         if (!isFinite(yNumPre) || yNumPre > MAX_SAFE_INTEGER) {
           var onceMore = applyLevelAboveColsOnce(other, arrowsNum);
           if (onceMore !== null) return onceMore;
-        } else if (boundaryFractional && arrowsNum > MetaNum.maxCols && t.isint()) {
-          // (whole bases only: for a non-integer base the truncating branch
-          // encodes x-2 as a fractional per-level count, which the root
-          // solvers read back, so that encoding is left as it is)
-          return fractionalHeightAboveCols(t, arrowsNum, yNumPre);
+        } else if (yNumPre >= 1 && (boundaryFractional || !t.isint())) {
+          return new MetaNum(plainArrow(t, t.toNumber(), arrowsNum, yNumPre, 0)).normalize();
         }
+      }
+      if (arrowsNum >= MetaNum.maxCols && isNumeric(t) && t.sign === 1) {
+        if (other.sign === 2 || yNumPre > 0 && yNumPre < 1) return t.pow(other);
+        if (t.toNumber() < 2) return new MetaNum(plainArrow(t, t.toNumber(), arrowsNum, Math.min(yNumPre, MAX_SAFE_INTEGER), 0)).normalize();
       }
       var otherFiniteChain = other.layer === 0 &&
         other.array.slice(1).every(function (rr) { return rr.length === 2; });
@@ -3061,23 +3078,19 @@
         if (!isFinite(yBase)) topCnt = MAX_SAFE_INTEGER;
         else if (yBase <= 2) topCnt = xCnt;
         else topCnt = Math.min(Math.max(yBase - 2, 1), MAX_SAFE_INTEGER);
-        // Base-2 with y≥3: 2{L-1}(2{L}2)=2{L-1}4 expands like a base-10 tail
-        // (8 ops per level), with the fixed law level L-2 = 2 ops and
-        // level L-1 = (y-3) ops (matches the exact main-loop arrays:
-        // 2{100}3 -> cols 1..97=8, col98=2; 2{100}10 -> col99=7).
+        // Base 2 with y≥3: 2{L}y = (2{L-1})^(y-3)(2{L-1}4), and
+        // 2{k}4 = 2{k-1}(2{k-1}4), so level L-1 has y-3 ops and every level
+        // below has one, on top of 2{maxCols-1}4.
         var base2mode = (xCnt === 0 && isFinite(yBase) && yBase >= 3);
-        var fillCnt = base2mode ? 8 : xCnt;
+        var fillCnt = base2mode ? 1 : xCnt;
         function countAt(lv) {
-          if (base2mode) {
-            if (lv === arrowsNum - 2) return 2;
-            if (lv === arrowsNum - 1) return Math.max(yBase - 3, 0);
-          }
+          if (base2mode && lv === arrowsNum - 1) return yBase - 3;
           return (lv === arrowsNum - 1) ? topCnt : fillCnt;
         }
         // base sub-chain: the tail's bottom x{subDepth}x
         var sub;
         if (subDepth >= 2 && subDepth < arrowsNum) {
-          if (base2mode) sub = diagonalChain(MetaNum(10), subDepth);
+          if (base2mode) sub = t.arrow(subDepth)(4);
           else sub = canFastDiagonal(t) ? diagonalChain(t, subDepth) : t.arrow(subDepth)(t);
         } else {
           sub = t.max(other).clone();
@@ -3090,10 +3103,7 @@
           if (arrowsNum === MetaNum.maxCols) {
             // no rows above: write the exact per-level counts into r0
             if (base2mode) {
-              for (var bl = 1; bl <= arrowsNum - 3; bl++) sub.array[0][bl] = 8;
-              sub.array[0][arrowsNum - 2] = 2;
-              sub.array[0][arrowsNum - 1] = Math.max(yBase - 3, 0);
-              if (sub.array[0][arrowsNum - 1] === 0) sub.array[0].pop();
+              sub.array[0][subDepth] = yBase - 3;
             } else if (topCnt > 0) {
               sub.array[0][subDepth] = topCnt;
             }
@@ -3105,6 +3115,7 @@
         var rowBudget = MetaNum.maxRows - 1;
         var startLv = subDepth + 1;
         var endLv = arrowsNum - 1; // top level L is the anchor, no row
+        if (countAt(endLv) === 0) endLv--; // 2{L}3 = 2{L-1}4 has none at L-1 either
         var nRows = endLv - startLv + 1;
         if (nRows > rowBudget) {
           // beyond budget: keep the largest rowBudget rows; the array's
@@ -3117,7 +3128,9 @@
             if (lv === keptFrom) cnt += 1;
             if (cnt > 0) sub.array.push([cnt, lv]);
           }
-          sub.array[0] = [10];
+          // (base 2 has one op per level, not eight: the base is what
+          // dropLowestRowExactly leaves after one row, or after more)
+          sub.array[0] = [!base2mode ? 10 : nRows === rowBudget + 1 ? 2 : 3];
         } else {
           for (var lv2 = startLv; lv2 <= endLv; lv2++) {
             var cnt2 = countAt(lv2);
@@ -4008,6 +4021,21 @@
     return lo / 2 + hi / 2;
   }
 
+  // Many neighbouring inputs can be stored as the same value, and the bisection
+  // stops at an arbitrary one of them (2.499999992816811 for 2.5). Take the
+  // shortest decimal nearby that gives exactly the target.
+  function shortestReproducing(ctx, evaluator, candidate, target) {
+    for (var digits = 1; digits <= 12; digits++) {
+      var rounded = Number(candidate.toPrecision(digits));
+      if (rounded === candidate) return candidate;
+      if (Math.abs(rounded - candidate) > 1e-7 * Math.abs(candidate)) continue;
+      if (!inverseBranchContains(ctx.branch, new MetaNum(rounded))) continue;
+      var evaluated = evaluateAndCompare(ctx, evaluator, new MetaNum(rounded), target, 1);
+      if (evaluated.valid && evaluated.cmp === 0) return rounded;
+    }
+    return candidate;
+  }
+
   function solveRealBracket(ctx, evaluator, target, branch) {
     var built = buildInitialBracket(ctx, evaluator, target, branch);
     var expanded = expandBracket(ctx, evaluator, target, branch, built);
@@ -4101,6 +4129,9 @@
         evaluated.residual.kind === "number-absolute-relative" &&
         evaluated.residual.relative !== null && evaluated.residual.relative <= ctx.options.tol);
       if (stepOk && residualOk) {
+        if (evaluated.cmp === 0 && bracket.coordinate === "number") {
+          candidate = shortestReproducing(ctx, evaluator, candidate, target);
+        }
         return finalizeInverseResult(ctx, {
           status: "approximate", value: new MetaNum(candidate), method: "real-bracket", residual: evaluated.residual,
           termination: "converged", message: "solution-space and forward-residual criteria satisfied",
