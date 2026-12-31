@@ -9081,6 +9081,7 @@
     }
     if (rawNum !== null && !isFinite(rawNum)) rawNum = null;
     n = new MetaNum(n);
+    if (n.isNaN()) return MetaNum.NaN.clone();
     if (n.sign === 2) return new MetaNum(b + n.toNumber());           // 0 < n < 1: H_0(b + n)
     if (n.sign !== 1) {
       throw Error(metaNumError + 'hardy: n must be a non-negative number');
@@ -9145,6 +9146,7 @@
     }
     if (rawNum !== null && !isFinite(rawNum)) rawNum = null;
     n = new MetaNum(n);
+    if (n.isNaN()) return MetaNum.NaN.clone();
     if (n.sign === 2) return new MetaNum(10 + n.toNumber());          // 0 < n < 1: H_0(10 + n)
     if (n.sign !== 1) {
       throw Error(metaNumError + 'hardy: n must be a non-negative number');

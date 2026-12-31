@@ -6739,6 +6739,13 @@ console.log("\n=== G10.93: toString() of values with rows above Z on a 10 ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.62 iteratedlog past the simple range, and iteratedlog(base, times)
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.101: hardy(NaN) returns NaN ===");
+{
+  checkBool("G10.101 hardy(NaN) is NaN", MetaNum.hardy(NaN).isNaN(), true);
+  checkBool("G10.101 hardy(MetaNum.NaN) is NaN", MetaNum.hardy(MetaNum.NaN).isNaN(), true);
+  checkBool("G10.101 hardy(NaN, 3) is NaN", MetaNum.hardy(NaN, 3).isNaN(), true);
+}
+
 console.log("\n=== G10.62: iteratedlog ===");
 (function () {
   // iteratedlog returned its input unchanged for anything but base 10 with a
