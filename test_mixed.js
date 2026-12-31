@@ -1182,9 +1182,9 @@ for (var wi = 0; wi < wOps.length; wi++) {
     (wexp.rows === null || JSON.stringify(wv.array) === wexp.rows);
   checkBool(wf + "(3,5) λ[5] marker (layer " + wexp.layer + ")", wok, true);
 }
-checkBool("epsl(3,5) = 10{ω^ω^ω^ω^ω}10 → FS position layer 3 over the ω³ row [1,0,0,0,1] (5c)",
+checkBool("epsl(3,5) = 3{ω^ω^ω^ω^ω}5 = 3{ω^ω^ω^ω^5}5 → layer 3 over the ω⁵ row [1,0,0,0,0,0,1]",
   m3.epsilonate(5).layer === 3 &&
-  JSON.stringify(m3.epsilonate(5).array) === "[[10],[1,0,0,0,1]]", true);
+  JSON.stringify(m3.epsilonate(5).array) === "[[10],[1,0,0,0,0,0,1]]", true);
 checkBool("epsl(3,2) = 3{ε₀[2]}3 = 3{ω^ω}3 = itmu(3,2)",
   m3.epsilonate(2).eq(m3.itermult(2)), true);
 // the ordinal levels grow with the operation, for every y
@@ -6629,6 +6629,15 @@ console.log("\n=== G10.63: affordGeometricSeries ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.50: one spelling for sub-unit values whose reciprocal is past 2^53
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.104: epsilonate(y) ends its tower in y and displays past y=20 ===");
+{
+  checkBool("G10.104 10.epsilonate(10) > 10.epsilonate(9)", MetaNum(10).epsilonate(10).gt(MetaNum(10).epsilonate(9)), true);
+  checkBool("G10.104 10.epsilonate(20) > 10.epsilonate(19)", MetaNum(10).epsilonate(20).gt(MetaNum(10).epsilonate(19)), true);
+  checkBool("G10.104 inv_epsilonate(10.epsilonate(10)) == 10", MetaNum(10).epsilonate(10).inv_epsilonate(10).eq(10), true);
+  checkBool("G10.104 inv_epsilonate(10.epsilonate(25)) == 25", MetaNum(10).epsilonate(25).inv_epsilonate(10).eq(25), true);
+  checkBool("G10.104 format(10.epsilonate(20)) != format(10.epsilonate(19))", format(MetaNum(10).epsilonate(20)) !== format(MetaNum(10).epsilonate(19)), true);
+}
+
 console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
 (function () {
   [1e16, 3e16, 2.939e16, 1e20, 1e100, 1e300].forEach(function (v) {

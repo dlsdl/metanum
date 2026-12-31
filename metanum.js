@@ -3990,15 +3990,20 @@
       for (var ei = 1; ei < target.array.length; ei++) {
         var er = target.array[ei];
         if (er.length === 3 && er[0] === 1 && er[2] === 1 && (er[1] || 0) >= 2) matched = true;
-        // 5c form: the ω³ row [1,0,0,0,1] at layer (y-2) — y = layer + 2 + fraction
-        if (er.length === 5 && er[0] === 1 && er[1] === 0 && er[2] === 0 && er[3] === 0 && er[4] === 1) {
+        // y on top of y-1 ω's: the row of ω^y, [1,0,…,0,1] with y zeros, at layer y-2;
+        // [1,y] at layer y-1 where that row is too long (y = layer + fsOffset + fraction)
+        if (er.length === target.layer + 4 && er[0] === 1 && er[er.length - 1] === 1 && er.slice(1, -1).every(function (d) { return d === 0; })) {
           matched = true;
           fsOffset = 2;
         }
+        if (er.length === 2 && er[0] === 1 && er[1] === target.layer + 1) matched = true;
       }
+      // y = maxCols - 1 folds into the first row, [10 + fraction, 0, …, 0, 1] at layer y-1
+      var top = target.array[0];
+      if (target.array.length === 1 && top.length === target.layer + 2 && top[top.length - 1] === 1 && top.slice(1, -1).every(function (d) { return d === 0; })) matched = true;
       if (matched) {
         var fraction = 0;
-        if (target.array[0].length === 1 && isFinite(target.array[0][0])) {
+        if ((target.array[0].length === 1 || target.array.length === 1) && isFinite(target.array[0][0])) {
           var stored = target.array[0][0];
           // 5c form: the fraction sits in r0[0] ∈ [0,1) directly; the legacy
           // y∈(2,3) form keeps it as 10+f
@@ -6558,11 +6563,11 @@
         return marker;
       }
       var m = Math.min(Math.floor(yc), MAX_SAFE_INTEGER);
-      // 5c: the FS position of x{ε₀[y]}y is ω^ω^…^ω^3 with (m-2) ω's over the
-      // ω³ row — layer (m-2) + the ω³ row [1,0,0,0,1]: epsilonate(3,3) = the
-      // ω^(ω³) level, the same marker aperixxate(3,3) carries.  A fractional
-      // height interpolates through r0[0] = 10+f (the v2.0.2 convention).
-      var marker = Q._layerMarker([10], m - 2, [[1, 0, 0, 0, 1]]);
+      // ε₀[y] is a tower of y ω's, and the last one is a limit too: x{ε₀[y]}y is
+      // x{ω^ω^…^ω^y}y with y-1 ω's under the y.  For y = 3 that is ω^(ω³), the
+      // same marker aperixxate(3) carries; 10.epsilonate(10) is a tower of ten ω's.
+      // A fractional height interpolates through r0[0] = 10+f (the v2.0.2 convention).
+      var marker = Q._layerMarker([m], m, []);
       var mf = Number((yc - Math.floor(yc)).toPrecision(15));
       if (isFinite(mf) && mf > 0) marker.array[0][0] = 10 + mf;
       return marker;
@@ -9264,11 +9269,11 @@
               var tv = Math.max(1, Math.round((hNum - 3) * 1e6));
               return Q._layerMarker(Q._hardyBaseR0(), 1, [[1, tv, 1]]);
             }
-            // layer kc-3 ≥ 2: epsilonate(layer+1) carries the fractional tower
-            // height in its base, so the band stays monotone as well
+            // layer kc-4 over the ω³ row, between the towers of kc-2 and kc-1 ω's: the
+            // fractional tower height is in the base, so the band stays monotone as well
             // (beyond ~1e15 the fraction is not representable in the exponent)
-            return MetaNum.TEN.epsilonate(
-              kc > 1e15 ? (kc - 2) : (kc - 2 + kFrac)).normalize();
+            return Q._layerMarker([kc > 1e15 || kFrac < 1e-15 ? 10 : 10 + Number((kc - 2 + kFrac - (kc - 2)).toPrecision(15))],
+              kc - 4, [[1, 0, 0, 0, 1]]).normalize();
           }
         }
         // layer-0 value beyond a clean 10^^k with k ≤ MSI: finite
