@@ -6147,6 +6147,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       return Q._iteraperiateFinite(x, y);
@@ -9079,7 +9080,9 @@
         coeffs[xi] = 1;
         return Q._hardyH(coeffs, new MetaNum(b));
       }
-      return MetaNum.TEN.arrow(xi - 1)(b + 1);
+      if (Math.pow(b, xi) > MAX_SAFE_INTEGER) {
+        return MetaNum.TEN.arrow(xi - 1)(b + 1);
+      }
     }
     var arg = new MetaNum(b).pow(x);
     return Q._hardyBased(arg, b);

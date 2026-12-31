@@ -6558,7 +6558,9 @@ console.log("\n=== G10.97: fgh(x, y) stays monotone past y^x > 2^53 and x >= max
   checkBool("G10.97 fgh(10,51) < fgh(10,100)", MetaNum.fgh(10, 51).lt(MetaNum.fgh(10, 100)), true);
   checkBool("G10.97 fgh(100,2) < fgh(100,3)", MetaNum.fgh(100, 2).lt(MetaNum.fgh(100, 3)), true);
   checkBool("G10.97 fgh(20,5) < fgh(21,5)", MetaNum.fgh(20, 5).lt(MetaNum.fgh(21, 5)), true);
+  checkBool("G10.97 fgh(20,2) == hardy(2^20,2)", MetaNum.fgh(20, 2).eq(MetaNum.hardy(Math.pow(2, 20), 2)), true);
   checkBool("G10.97 fgh(0,5) == 6", MetaNum.fgh(0, 5).eq(6), true);
+  checkBool("G10.97 iteraperiate(0.5) < iteraperiate(1)", MetaNum(10).iteraperiate(0.5).lt(MetaNum(10).iteraperiate(1)), true);
 }
 
 console.log("\n=== G10.69: format() of arrow levels in the billions ===");
