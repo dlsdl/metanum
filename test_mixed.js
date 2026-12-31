@@ -6440,6 +6440,14 @@ console.log("\n=== G10.88: fractions past ω+25 and at heights in the millions =
 // ───────────────────────────────────────────────────────────────────────────
 // G10.66: lambertw of negative and tiny values
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.96: BEAF(a, b, c) with non-integer or negative c terminates via arrow() ===");
+{
+  checkBool("G10.96 BEAF(10,3,2.5) > BEAF(10,3,2)", MetaNum.BEAF(10, 3, 2.5).gt(MetaNum.BEAF(10, 3, 2)), true);
+  checkBool("G10.96 BEAF(10,3,2.5) < BEAF(10,3,3)", MetaNum.BEAF(10, 3, 2.5).lt(MetaNum.BEAF(10, 3, 3)), true);
+  checkBool("G10.96 BEAF(10,3,0.5) is NaN", MetaNum.BEAF(10, 3, 0.5).isNaN(), true);
+  checkBool("G10.96 BEAF(10,3,-1) is NaN", MetaNum.BEAF(10, 3, -1).isNaN(), true);
+}
+
 console.log("\n=== G10.66: lambertw of negative and tiny values ===");
 (function () {
   // The main branch dropped the sign (lambertw(-0.3) was W(0.3)) and threw for most
