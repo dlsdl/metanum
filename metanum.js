@@ -7007,9 +7007,10 @@
         // Check for truncation pattern: array[0] = [10] placeholder
         var isTruncated = this.array[0].length === 1 && this.array[0][0] === 10;
         if (isTruncated) {
-          // Show only the last row: count Aa value
+          // Show only the last row: count Aa value, on its 10. ("3Aa58" alone is the mantissa form, 10{58}10{58}10,
+          // and "1Aa58" is 10.)
           var lastRow = this.array[this.array.length - 1];
-          return lastRow[0] + "Aa" + lastRow[1];
+          return lastRow[0] + "Aa" + lastRow[1] + " 10";
         }
         // Non-truncated: show all rows as space-separated "countAalevel"
         // tokens (count always included, so the parser can re-split them)
