@@ -9030,6 +9030,17 @@
     var b = hardyBase(y);
     x = new MetaNum(x);
     if (x.isNaN()) return MetaNum.NaN.clone();
+    if (x.isint() && x.sign === 1 && x.layer === 0 && x.array.length === 1 && x.array[0].length === 1) {
+      var xi = x.toNumber();
+      if (xi === 0) return new MetaNum(b + 1);
+      if (xi < MetaNum.maxCols) {
+        var coeffs = new Array(xi + 1);
+        for (var i = 0; i < xi; i++) coeffs[i] = 0;
+        coeffs[xi] = 1;
+        return Q._hardyH(coeffs, new MetaNum(b));
+      }
+      return MetaNum.TEN.arrow(xi - 1)(b + 1);
+    }
     var arg = new MetaNum(b).pow(x);
     return Q._hardyBased(arg, b);
   };
