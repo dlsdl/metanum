@@ -6828,6 +6828,25 @@ console.log("\n=== G10.61: slog below 1 ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.95: a level with a large first coefficient stays below the next power of ω ===");
+(function () {
+  // 10{A}10 for A = [a0, a1, ...] = a0 + a1·ω + ..., with `layer` ω's on top
+  function level(A, layer) { var x = new MetaNum(10); x.array = [[10], [1].concat(A)]; x.layer = layer || 0; return x; }
+  var pairs = [
+    ["ω^3·500", [0, 0, 0, 500], "ω^4+1", [1, 0, 0, 0, 1], 0],
+    ["ω^4·500", [0, 0, 0, 0, 500], "ω^5+1", [1, 0, 0, 0, 0, 1], 0],
+    ["ω^5·11", [0, 0, 0, 0, 0, 11], "ω^6+1", [1, 0, 0, 0, 0, 0, 1], 0],
+    ["ω·500, 70 layers", [0, 500], "ω^3, 70 layers", [0, 0, 0, 1], 70]
+  ];
+  pairs.forEach(function (p) {
+    var a = level(p[1], p[4]), b = level(p[3], p[4]);
+    checkBool("G10.95 10{" + p[0] + "} < 10{" + p[2] + "}", a.lt(b), true);
+    checkBool("G10.95 the text of 10{" + p[0] + "} reads below the text of 10{" + p[2] + "}", MetaNum(format(a)).lt(MetaNum(format(b))), true);
+  });
+  checkBool("G10.95 Aaa500 keeps its argument", format(level([0, 500])), "2.000Aaa500");
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");

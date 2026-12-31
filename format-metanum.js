@@ -598,7 +598,8 @@ function levelIndex(rows, r0, finiteRows, digits) {
     let from = Math.min(digits, B.length)
     // 10{ω+10}10 is 10{ω2}10, and up to ω+25 and beyond the levels stay below 10{ω2+1}3: just past ω2
     for (let i = from - 1; i >= 0; i--) {
-        if (B[i] < 10 || i === B.length - 1) continue
+        // (the first coefficient too, but not where a letter asks for its argument: Aaa30 has 30)
+        if (B[i] < 10 || i === B.length - 1 && digits !== Infinity) continue
         let over = B[i] - 10
         for (let k = i - 1; k >= 0; k--) over += B[k] / Math.pow(10, i - k)
         index = Math.pow(10, i + 1) + 0.01 * over / (over + 100)
@@ -675,7 +676,9 @@ function ordinalText(r0, finiteRows, ordinalRows, precision) {
     let power = top.A[top.A.length - 1] === 1 && top.A.slice(0, -1).every(function (c) { return c === 0 })
     if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10 && (power || levelHasLetter(top.A))) return null
     if (!levelHasLetter(top.A)) {
-        if (top.A.length <= Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0)) return pastAlphabet(top.A, rows, r0, finiteRows, precision)
+        let longest = Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0)
+        let past = top.A.length <= longest ? pastAlphabet(top.A, rows, r0, finiteRows, precision) : null
+        if (past !== null || top.A.length < longest) return past
         // Too long for letters: "!" adds one ω^ to the level, so 10{ω^x}10 is "!" and 10{x}10
         let x = Math.log10(levelIndex(rows, r0, finiteRows, Infinity)), n = Math.floor(x + 1e-12)
         return "!" + ensureBinaryForm(format(MetaNum(10).arrow(n + 1)(2 * Math.pow(5, Math.max(0, x - n))), precision), precision)
