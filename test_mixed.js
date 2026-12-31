@@ -6920,6 +6920,21 @@ console.log("\n=== G10.60: toBeaf of Infinity ===");
   checkBool("G10.60 fromBeaf {Infinity} is NaN (unchanged)", MetaNum.fromBeaf("{Infinity}").isNaN(), true);
 })();
 
+// ──────────────────────────────────────────────────────────────────────────
+// G10.109 heights below 0, negative counts, slog out of reach
+// ──────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.109: heights below 0, negative counts, slog out of reach ===");
+(function () {
+  var near = function (name, got, want) { checkBool("G10.109 " + name + " (" + got.toString() + ")", Math.abs(got.toNumber() - want) <= 1e-12 * Math.max(1, Math.abs(want)), true); };
+  near("10^^-0.5 = 0.5", MetaNum(10).tetr(-0.5), 0.5);                              // was NaN
+  near("10^^-1.5 = log10(0.5)", MetaNum(10).tetr(-1.5), Math.log10(0.5));
+  near("0.1.layeradd(0.4) = 0.5", MetaNum(0.1).layeradd(0.4), 0.5);                  // was NaN
+  near("ee20.layeradd(-2) = 20", MetaNum("ee20").layeradd(-2), 20);                 // was 0
+  near("2.iteratedlog(10, -1) = 100", MetaNum(2).iteratedlog(10, -1), 100);         // was Infinity
+  checkBool("G10.109 powers of 1.4 never reach 10", MetaNum(10).slog(1.4).isNaN() && MetaNum(100).slog(1.2).isNaN(), true); // was 103.4
+  near("slog_1.4 below the limit", MetaNum(1.4).tetr(5).slog(1.4), 5);
+})();
+
 // ───────────────────────────────────────────────────────────────────────────
 // G10.61 slog of values between 0 and 1
 // ───────────────────────────────────────────────────────────────────────────

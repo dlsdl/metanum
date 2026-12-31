@@ -2205,6 +2205,11 @@
       return left.eq(MetaNum.ZERO) ? top : MetaNum.TEN.tetr(top.slog(10).add(left));
     }
     if (payload.neq(MetaNum.ONE)) other = other.add(payload.slog(x));
+    // Below height 0 the rule goes on as x^^h = log_x(x^^(h+1)): h + 1 down to -1, then its logarithm down to -2.
+    if (x.gt(MetaNum.ONE) && other.lt(MetaNum.ZERO) && other.gt(-2)) {
+      var above = other.add(MetaNum.ONE);
+      return other.gt(-1) ? above : above.add(MetaNum.ONE).logBase(x);
+    }
     if (other.isNaN()) return MetaNum.NaN.clone();
     if (other.sign === -1 || other.sign === -2) {
       if (other.eq(-1)) return MetaNum.ZERO.clone();
@@ -2281,7 +2286,8 @@
       other = times;
     }
     other = new MetaNum(other);
-    if (other.sign === -1 || other.sign === -2) return MetaNum.POSITIVE_INFINITY.clone();
+    if (x.isNaN() || base.isNaN()) return MetaNum.NaN.clone();
+    if (other.sign === -1 || other.sign === -2) return base.tetr(other.neg(), x); // fewer than no logs: powers
     if (other.eq(MetaNum.ZERO)) return x.clone();
     if (x.isNaN() || other.isNaN() || base.isNaN()) return MetaNum.NaN.clone();
     var ten = base.eq(MetaNum.TEN);
@@ -2347,7 +2353,7 @@
     base = new MetaNum(base);
     if (x.isNaN() || other.isNaN() || base.isNaN()) return MetaNum.NaN.clone();
     if (other.eq(MetaNum.ZERO)) return x.clone();
-    if (other.sign === -1 || other.sign === -2) return MetaNum.ZERO.clone();
+    if (other.sign === -1 || other.sign === -2) return x.iteratedlog(base, other.neg());
     return base.tetr(x.slog(base).add(other));
   };
   Q.layeradd = function (x, y, base) {
@@ -2449,6 +2455,16 @@
     // (1, base], where slog is log_base, so slog(x) = x - 1. Recursing on x itself
     // never terminated (stack overflow for every x in (0, 1), any base).
     if (x.lt(MetaNum.ONE)) return base.gt(MetaNum.ONE) ? x.sub(MetaNum.ONE) : MetaNum.NaN.clone();
+    // Powers of a base up to e^(1/e) stop at its fixed point, so no height reaches x from there on (10.slog(1.4) was 103.4)
+    if (base.gt(MetaNum.ONE) && base.lte(1.444667861009766)) {
+      var lnBase = Math.log(base.toNumber()), limit = base.toNumber();
+      for (var go = 0; go < 1e4; go++) {
+        var step = Math.exp(lnBase * limit);
+        if (step - limit <= 1e-15 * limit) break;
+        limit = step;
+      }
+      if (x.gte(limit)) return MetaNum.NaN.clone();
+    }
     var m = x.max(base);
     if (m.gt(hyperLevel(3, MAX_SAFE_INTEGER))) {
       if (x.gt(base)) return x.clone();
