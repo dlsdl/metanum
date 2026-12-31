@@ -9404,27 +9404,16 @@
       return len === 1 ? args[0].clone() : args[0].pow(args[1]);
     }
 
-    // 3-entry optimization: {a, b, c} = a{c}b (use hyperoperators)
+    // 3-entry optimization: {a, b, c} = a{c}b (use hyperoperators).
+    // Route all 3-entry calls to arrow() so non-integer or negative c never
+    // falls into Rule 5's non-terminating c - 1 recursion.
     if (len === 3) {
       var c = args[2];
       if (c.isint() && c.sign === 1) {
         var cNum = c.toNumber();
-        if (isFinite(cNum)) {
-          // any finite integer level: arrow() covers small, compact ordinal-row
-          // (level ≥ maxCols) approximation branches
-          return args[0].arrow(cNum)(args[1]);
-        }
+        if (isFinite(cNum)) return args[0].arrow(cNum)(args[1]);
       }
-      // c is past every finite level a double can count (a tower, ordinal rows,
-      // a layer): a{c}b is the ω-level diagonal at c, which arrow() evaluates
-      // for a MetaNum level. The old branch returned a{ω}b here, dropping c
-      // ({10,10,c} came back as 10{10}10, below c itself), and a single-row c
-      // such as 10^^10 fell through to rule 5, where c - 1 = c and b - 1 = b
-      // never reach a base case.
-      if (c.sign === 1 && (c.array.length > 1 || c.layer > 0 || !isFinite(c.toNumber()))) {
-        return args[0].arrow(c)(args[1]);
-      }
-      // Fall through to recursive computation for non-integer c
+      return args[0].arrow(c)(args[1]);
     }
 
     // Rule 3: {a, 1, ...} = a
