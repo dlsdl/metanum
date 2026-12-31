@@ -5258,6 +5258,20 @@ console.log("\n=== G10.76: choose() with a large n, and k below 1 ===");
   checkBool("G10.76 choose(1e6, 1000) past the double range", Math.abs(MetaNum(1e6).choose(1000).log10().toNumber() - 3432.17839) < 1e-3, true);
 })();
 
+// ──────────────────────────────────────────────────────────────────────────
+// G10.110 fact and gamma of negative numbers
+// ──────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.110: fact and gamma of negative numbers ===");
+(function () {
+  var near = function (name, got, want) { checkBool("G10.110 " + name + " (" + got.toString() + ")", Math.abs(got.toNumber() - want) <= 1e-12 * Math.max(1, Math.abs(want)), true); };
+  near("(-0.5)! = sqrt(pi)", MetaNum(-0.5).fact(), Math.sqrt(Math.PI));             // was -0.886
+  near("gamma(-0.5) = -2 sqrt(pi)", MetaNum(-0.5).gamma(), -2 * Math.sqrt(Math.PI)); // was NaN
+  near("gamma(-2.5)", MetaNum(-2.5).gamma(), -8 / 15 * Math.sqrt(Math.PI));
+  [MetaNum(-1).fact(), MetaNum(-7).fact(), MetaNum(0).gamma(), MetaNum(-3).gamma()].forEach(function (v, i) {
+    checkBool("G10.110 pole " + i + " is NaN", v.isNaN(), true);
+  });
+})();
+
 // ───────────────────────────────────────────────────────────────────────────
 // G10.49 2{k}2 = 4 for every k (stack overflow from about k = 5000)
 // ───────────────────────────────────────────────────────────────────────────

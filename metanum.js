@@ -1971,9 +1971,18 @@
   };
 
   P.gamma = function () {
-    if (this.sign === -1 || this.sign === -2) return MetaNum.NaN.clone();
-    if (this.isNaN() || this.isInfinite()) return this.clone();
-    if (this.lt(1e-15) && !isZeroFast(this)) return this.rec();       // 1/x - 0.577...
+    if (this.isNaN()) return this.clone();
+    if (isZeroFast(this)) return MetaNum.NaN.clone();                 // a pole, as at -1, -2, …
+    if (this.sign === -1 || this.sign === -2) {
+      if (this.isInfinite() || this.isint()) return MetaNum.NaN.clone();
+      // gamma(x) = pi / (sin(pi x) gamma(1 - x)), with the sine of the distance to the nearest whole number
+      var at = this.toNumber(), nearest = Math.round(at), gap = at - nearest;
+      if (gap === 0) return this.rec();                               // (-1e-400)
+      var sine = Math.sin(Math.PI * gap) * (nearest % 2 ? -1 : 1);
+      return new MetaNum(Math.PI / sine).div(new MetaNum(1 - at).gamma());
+    }
+    if (this.isInfinite()) return this.clone();
+    if (this.lt(1e-15)) return this.rec();       // 1/x - 0.577...
     if (isSimple(this)) {
       var n = magnitudeOf(this);   // sub-unit r0 holds the reciprocal
       if (Number.isInteger(n) && n >= 0 && n <= 100) {
@@ -2001,7 +2010,7 @@
 
   P.factorial = P.fact = function () {
     if (this.isNaN() || this.isInfinite()) return this;
-    if (this.sign === -1 || this.sign === -2) return this.abs().fact().neg();
+    if (this.sign === -1 || this.sign === -2) return this.add(1).gamma(); // x! = gamma(x + 1), NaN at -1, -2, …
     if (isSimple(this)) {
       var n = magnitudeOf(this);   // sub-unit r0 holds the reciprocal
       if (Number.isInteger(n) && n >= 0 && n <= 20) {
