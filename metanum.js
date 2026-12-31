@@ -1630,6 +1630,7 @@
     // gave a plain [[1e-20]] with sign 1 for 10^16 .. 10^308; rec() of that is sign 2 with
     // [[1e-20]], which cmp read as tiny, so rec(rec(1e20)) < 5e19.
     var x = this.clone();
+    if (x.layer === 0 && x.array.length === 1 && x.array[0].length === 1 && x.array[0][0] === 1) return x; // 1/1
     // Toggle between large and small: 1↔2, -1↔-2
     x.sign = x.sign === 1 ? 2 : x.sign === 2 ? 1 : x.sign === -1 ? -2 : -1;
     // _skipCanon: the reciprocal of a sub-unit value is a NORMAL value (rec(0.5)
@@ -6742,9 +6743,8 @@
 
   P.toNumber = function () {
     if (this.sign === -1) return -this.abs().toNumber();
-    if (this.sign ===  2) return 1 / this.rec().toNumber();
-    if (this.sign === -2) return -1 / this.rec().abs().toNumber();
     if (this.isNaN()) return NaN;
+    if (this.sign === -2) return -this.abs().toNumber();
     if (this.isInfinite()) return Infinity;
     if (isSmall(this)) {
       // Small value: very close to 0
@@ -6755,6 +6755,7 @@
         // Simple small value: 1/r0[0]
         return 1 / r0[0];
       }
+      if (r0.length === 2 && r0[1] === 1) return Math.pow(10, -r0[0]);
       return 0;
     }
     if (this.layer > 0) return Infinity;
