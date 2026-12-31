@@ -1085,14 +1085,21 @@ function letterMantissaPrecision(level) {
     return FORMAT_OPTIONS.multiLetterDigits | 0
 }
 
-// A mantissa that rounds up to 10 belongs to the next β: 9.99996E11 is "1.000E12", not "10.000E11".
-// Letters ending in "a" have mantissas in [2, 10), so there the next β starts at 2.
-function carryMantissa(text) {
-    return text.replace(/(^|[^\d.,])10(\.0+)?([A-Z][a-z]*)([\d,]+)$/, function (all, before, zeros, letter, beta) {
-        let next = Number(beta.replace(/,/g, "")) + 1
-        if (!Number.isSafeInteger(next)) return all
-        return before + (/a$/.test(letter) ? "2" : "1") + (zeros || "") + letter + commaFormat(next)
+// The αΓβ at the end of a text, brought to the form its β asks for:
+// - a mantissa that rounds up to 10 belongs to the next β: 9.99996E11 is "1.000E12", not "10.000E11"
+//   (letters ending in "a" have mantissas in [2, 10), so there the next β starts at 2);
+// - from β = 10^sciThreshold the mantissa goes and β has its own E, for every letter: F2.000E9, Aa2.000E9.
+function tidyTail(text) {
+    text = text.replace(/(^|[^\d.,])(\d+(?:\.(\d+))?)([A-Z][a-z]*|ε)([\d,]+)$/, function (all, before, alpha, decimals, letter, beta) {
+        let next = Number(beta.replace(/,/g, "")), carried = Number(alpha) === 10
+        if (carried) next++
+        if (carried && !Number.isSafeInteger(next)) return all
+        if (next >= Math.pow(10, FORMAT_OPTIONS.sciThreshold)) return before + letter + formatR0Arg(next, 3)
+        if (!carried) return all
+        let places = letter === "E" ? sciMantissaPrecision(next) : decimals ? decimals.length : 0
+        return before + regularFormat(/a$/.test(letter) ? 2 : 1, places) + letter + commaFormat(next)
     })
+    return text.replace(/\d[\d,]*(?:\.\d+)?([A-Z][a-z]+|[F-Z]|ε)(\d+(?:\.\d+)?E[\d,]+)$/, "$1$2")
 }
 
 // ─── Format r0 Argument (plain number) ───────────────────────────
@@ -1500,7 +1507,7 @@ function formatSingleLetterType(num, precision) {
         return "-" + formatSingleLetterType(pos, precision)
     }
     if (v.lte(MetaNum.ONE)) return regularFormat(v.toNumber(), precision)
-    return carryMantissa(ensureBinaryForm(singleLetterBody(v, precision, 0), precision))
+    return tidyTail(ensureBinaryForm(singleLetterBody(v, precision, 0), precision))
 }
 
 // The binary-letter-canonical shape is αΓβ.
@@ -1639,7 +1646,7 @@ function formatFull(num, precision, small) {
     const saved = fullChainMode
     fullChainMode = true
     try {
-        return carryMantissa(formatCore(num, precision === undefined ? 3 : precision, !!small))
+        return tidyTail(formatCore(num, precision === undefined ? 3 : precision, !!small))
     } finally {
         fullChainMode = saved
     }
@@ -1655,10 +1662,10 @@ function format(num, precision, small) {
     if (v.sign === 1 && v.layer === 0 && v.array.length > 1) {
         let finiteRows = v.array.slice(1).filter(r => r.length === 2), ordinalRows = v.array.slice(1).filter(r => r.length > 2)
         let text = ordinalRows.length > 0 && formatAaCascade(v, p) === null ? ordinalText(v.array[0], finiteRows, ordinalRows, FORMAT_OPTIONS.multiLetterDigits) : null
-        if (text !== null) return carryMantissa(text)
+        if (text !== null) return tidyTail(text)
     }
     let raw = formatFull(v, p, small)
-    return carryMantissa(binaryLetterCanonical(v, p, raw))
+    return tidyTail(binaryLetterCanonical(v, p, raw))
 }
 
 // Post-processor: keep the first letter run, re-spell the remainder with a single letter type via formatSingleLetterType.
