@@ -488,6 +488,13 @@
         b = true;
       }
 
+      // A list that was cut before (base [10]) and gets rows on top again: its lowest row [c, m] is
+      // (10{m})^c 10 = 10{m+1}(c+1), one more application in the next row. (AaAa50 and Aa^2 50 differed.)
+      while (x.array.length > MetaNum.maxRows && x.array[0].length === 1 && x.array[0][0] === 10 &&
+          x.array[1].length === 2 && x.array[2].length === 2 && x.array[2][1] === x.array[1][1] + 1 && x.array[1][0] < 10) {
+        dropLowestRowExactly(x);
+        b = true;
+      }
       if (x.array.length > MetaNum.maxRows) {
         // Truncation keeps the base row and the largest maxRows-1 ordinal rows;
         // only the smallest ordinal rows are sacrificed.  The transient
@@ -5074,8 +5081,10 @@
 
     var yCnt = metaFiniteCount(y);
     if (!(yCnt <= MAX_SAFE_INTEGER)) {
-      // y beyond MSI (or ordinal): x{α}y ≈ 10{α}y = y + one α-row
-      return Q._applyOrdinalRows(y, cf, 1);
+      // y beyond MSI (or ordinal): x{α}y ≈ 10{α}y = y + one α-row, with α as it is: one row holds any coefficient
+      // (10{ω+152}(10{ω+152}3) went on the collapsed level, ω·2)
+      var whole = trimCoeffs((coeffs || []).slice());
+      return Q._applyOrdinalRows(y, whole.every(function (c) { return (c || 0) % 1 === 0 && (c || 0) <= MAX_SAFE_INTEGER; }) ? whole : cf, 1);
     }
     if (depth > 2000) {
       // cascade budget exhausted: approximate residual level with one row
