@@ -2133,6 +2133,27 @@
     other = new MetaNum(other);
     payload = new MetaNum(payload);
     if (x.isNaN() || other.isNaN() || payload.isNaN()) return MetaNum.NaN.clone();
+    if (other.eq(MetaNum.ZERO)) return payload.clone();
+    if (x.eq(MetaNum.ONE)) return other.eq(-1) ? MetaNum.ZERO.clone() : other.lt(MetaNum.ZERO) ? MetaNum.NaN.clone() : MetaNum.ONE.clone();
+    // Bases in (0, 1): for [e^(-e), 1) infinite or huge heights converge; below e^(-e) they oscillate (NaN).
+    if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) && (other.isInfinite() || other.gt(MetaNum.MAX_SAFE_INTEGER)) &&
+        (other.sign === 1 || other.sign === 2)) {
+      var subBase = x.toNumber();
+      if (subBase < 0.06598803584531253) return MetaNum.NaN.clone();
+      var subCur = payload.gt(MetaNum.ZERO) && isFinite(payload.toNumber()) ? payload.toNumber() : 1;
+      for (var subStep = 0; subStep < 1e5; subStep++) {
+        var subNext = Math.pow(subBase, subCur);
+        if (Math.abs(subNext - subCur) <= 1e-15 * Math.max(1, subCur)) return new MetaNum(subNext);
+        subCur = subNext;
+      }
+      return new MetaNum(subCur);
+    }
+    // Negative payload with non-negative integer height: exponentiate directly instead of failing in payload.slog(x).
+    if (payload.lt(MetaNum.ZERO) && other.isint() && other.gte(MetaNum.ZERO) && other.lte(100)) {
+      var npSteps = other.toNumber(), npCur = payload.clone();
+      for (var npI = 0; npI < npSteps; npI++) npCur = x.pow(npCur);
+      return npCur;
+    }
     // Bases up to e^(1/e): the tower converges, so slog cannot express a payload
     // as extra height (1.3^5 was 1.47), and more height stops mattering. The
     // steps are done one by one; a fraction f of a step goes from p to x^p as

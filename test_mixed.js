@@ -6683,6 +6683,15 @@ console.log("\n=== G10.80: fromString() and fromNumber() store values below 1 li
 // ───────────────────────────────────────────────────────────────────────────
 // G10.58: x.format() under Node without a global MetaNum
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.100: tetr() convergent sub-unit bases and payload edge cases ===");
+{
+  checkBool("G10.100 0.5^^Infinity converges near 0.641186", Math.abs(MetaNum(0.5).tetr(Infinity).toNumber() - 0.6411857445) < 1e-6, true);
+  checkBool("G10.100 0.5^^1e20 converges near 0.641186", Math.abs(MetaNum(0.5).tetr(1e20).toNumber() - 0.6411857445) < 1e-6, true);
+  checkBool("G10.100 0.05^^Infinity oscillates (NaN)", MetaNum(0.05).tetr(Infinity).isNaN(), true);
+  checkBool("G10.100 1^^5(10) == 1", MetaNum(1).tetr(5, 10).eq(1), true);
+  checkBool("G10.100 10^^2(-1) == 10^(10^-1)", Math.abs(MetaNum(10).tetr(2, -1).toNumber() - Math.pow(10, 0.1)) < 1e-9, true);
+}
+
 console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
 (function () {
   // This file assigns the global on line 1, so the plain-require case needs a fresh process.
