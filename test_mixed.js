@@ -5928,6 +5928,19 @@ console.log("\n=== G10.41 Issue #41: i100 marker generalization and nearest-y ==
     ["stagnated", "non-converged", "approximate"].indexOf(k08.status) !== -1, true);
 })();
 
+// ──────────────────────────────────────────────────────────────────────────
+// G10.111 rows cut twice, and levels past w+100
+// ──────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.111: rows cut twice, and levels past w+100 ===");
+(function () {
+  checkBool("G10.111 AaAa50 = Aa^2 50", MetaNum("AaAa50").eq("Aa^2 50") && MetaNum("AaAaAa50").eq("Aa^3 50"), true); // lowest row was one short
+  [99, 101, 152, 5000].forEach(function (k) {                                        // from 101 on it was 10{w*2}
+    var y = MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum(3), [k, 1]), twice = MetaNum._hyperopFromOrdinal(MetaNum(10), y, [k, 1]);
+    checkBool("G10.111 10{w+" + k + "}10{w+" + k + "}3 stays under 10{w+" + (k + 1) + "}3",
+      twice.gt(y) && twice.lt(MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum(3), [k + 1, 1])), true);
+  });
+})();
+
 // ───────────────────────────────────────────────────────────────────────────
 // G10.42 Issue #42: Hardy successor application count
 // ───────────────────────────────────────────────────────────────────────────
