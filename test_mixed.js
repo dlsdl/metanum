@@ -6566,6 +6566,15 @@ console.log("\n=== G10.69: format() of arrow levels in the billions ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.47 follow-up to #43: iteraperiate must not decrease past 2^53
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.103: readDisplayText handles @3Aa2, @5Aa3, #3Aa2 ===");
+{
+  checkBool("G10.103 @3Aa2 reads", !MetaNum("@3Aa2").isNaN(), true);
+  checkBool("G10.103 @5Aa3 reads", !MetaNum("@5Aa3").isNaN(), true);
+  checkBool("G10.103 #3Aa2 reads", !MetaNum("#3Aa2").isNaN(), true);
+  checkBool("G10.103 @3Aa2 > @2Aa2", MetaNum("@3Aa2").gt(MetaNum("@2Aa2")), true);
+  checkBool("G10.103 @1.000Aa5 == @Aa5 (unchanged)", MetaNum("@1.000Aa5").eq(MetaNum("@Aa5")), true);
+}
+
 console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===");
 (function () {
   var ys = [1e15, 9e15, 9007199254740991, 1e16, 1e17, "1e100", "ee10", "F100"];

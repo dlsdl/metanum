@@ -7599,7 +7599,7 @@
   function readDisplayText(text) {
     var m = text.match(/^([!@#$%&~<>?]?)((?:[A-Z][a-z]*)*)(\d[\d,]*(?:\.\d+)?)([A-Z][a-z]*)(\d[\d,]*)$/);
     if (!m || !m[1] && !m[2] && m[4].length === 1) return null;
-    if (/^Aa+$/.test(m[4]) && !m[2]) return null;                                  // read below, exactly for whole values
+    if (/^Aa+$/.test(m[4]) && !m[2] && (!m[1] || m[1] === "!" || Number(m[3].replace(/,/g, "")) <= 2)) return null; // read below, exactly for whole values
     var alpha = Number(m[3].replace(/,/g, "")), beta = Number(m[5].replace(/,/g, ""));
     var layers = m[1] ? "!@#$%&~<>?".indexOf(m[1]) + 1 : 0;
     if (!(alpha > 0 && isFinite(alpha) && isFinite(beta))) return null;
