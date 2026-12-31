@@ -6178,6 +6178,26 @@ console.log("\n=== G10.89: fromString() reads what format() writes above Z ===")
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.91: fromString() reads the symbols that format() writes: !V is 10{ω^x}10 where V = 10{x}10
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.91: fromString() reads what format() writes after a symbol ===");
+(function () {
+  // from lowest to highest; the first ten all read as more than !2.000Aa9 = 10{ω^9}10
+  var order = ["!1.500I5", "!1.000J9", "!1.000J10", "!1.500J50", "!2.001J47,561", "!J1.662E37", "!1.000K3", "!1.500K9", "!1.881K4,674", "!K4.234H2", "!2.000Aa9",
+    "!3.116Ab8", "!Ad3.000Ac14", "!9.125Ag8", "@1.500K5", "@2.000Aa9"];
+  order.forEach(function (text, i) {
+    checkBool("G10.91 " + text + " is a number", !MetaNum(text).isNaN(), true);
+    if (i > 0) checkBool("G10.91 " + order[i - 1] + " < " + text, MetaNum(order[i - 1]).lt(text), true);
+  });
+  checkBool("G10.91 !1.000J10 = !1.000K2", MetaNum("!1.000J10").eq("!1.000K2"), true);
+  [[10, 0, 2, 7, 0, 3, 3]].forEach(function (c) {
+    var x = MetaNum.fromArray([[c[0]], [1].concat(c.slice(1))], 1, 0), text = format(x), back = MetaNum(text);
+    checkBool("G10.91 " + text + " formats the same after reading", format(back) === text && back.lt("!2.000Aa9"), true);
+  });
+  checkBool("G10.91 a sign in front", MetaNum("-!1.500K12").eq(MetaNum("!1.500K12").neg()), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.49: K04 — base 1 collapses to 1 for high finite arrow and aperiote
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.49: K04 base-1 arrow and aperiote collapse ===");
