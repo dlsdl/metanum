@@ -1143,7 +1143,8 @@
     if (r0.length === 2 && r0[1] === 1) {
       // E-notation: value = 10^r0[0], finite JS number when r0[0] <= 308
       var v = Math.pow(10, r0[0]);
-      return isFinite(v) ? v : Number.MAX_VALUE; // 10^(>=309): cap at MAX_VALUE
+      if (!isFinite(v)) return Number.MAX_VALUE; // 10^(>=309): cap at MAX_VALUE
+      return r0[0] >= MAX_E && v < 9007199254740992 ? 9007199254740992 : v;
     }
     // r0[1] >= 2 (tetration+) or r0.length >= 3: too large, cap at MAX_VALUE
     return Number.MAX_VALUE;
@@ -6668,7 +6669,10 @@
     if (this.array.length > 1) return Infinity;
     var r0 = this.array[0];
     if (r0.length === 1) return r0[0];
-    if (r0.length === 2 && r0[1] == 1 && r0[0] < 309) return Math.pow(10,r0[0]);
+    if (r0.length === 2 && r0[1] == 1 && r0[0] < 309) {
+      var v = Math.pow(10, r0[0]);
+      return r0[0] >= MAX_E && v < 9007199254740992 ? 9007199254740992 : v;
+    }
     return Infinity;
   };
   Q.toNumber = function (x) {

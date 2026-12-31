@@ -6586,6 +6586,14 @@ console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===")
 // ───────────────────────────────────────────────────────────────────────────
 // G10.63 affordGeometricSeries / affordArithmeticSeries with large resources
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.98: toNumber() and metaFiniteCount() stay monotone across 2^53 ===");
+{
+  checkBool("G10.98 toNumber(2^53-1) <= toNumber(2^53)", MetaNum(9007199254740991).toNumber() <= MetaNum(9007199254740992).toNumber(), true);
+  checkBool("G10.98 arrow(20) monotone across 2^53", !MetaNum(10).arrow(20)(9007199254740991).gt(MetaNum(10).arrow(20)(9007199254740992)), true);
+  checkBool("G10.98 expande monotone across 2^53", !MetaNum(10).expande(9007199254740991).gt(MetaNum(10).expande(9007199254740992)), true);
+  checkBool("G10.98 iterate monotone across 2^53", !MetaNum(10).iterate(9007199254740991).gt(MetaNum(10).iterate(9007199254740992)), true);
+}
+
 console.log("\n=== G10.63: affordGeometricSeries ===");
 (function () {
   // The binary search started from 0 and ran out of range for large answers
