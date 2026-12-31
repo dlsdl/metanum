@@ -6471,6 +6471,14 @@ console.log("\n=== G10.66: lambertw of negative and tiny values ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.44: floor / ceil / round on negative and sub-unit values
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.102: sub-unit heights 0 < y < 1 in marker ordinal methods ===");
+{
+  checkBool("G10.102 10.epsilonate(0.001) < 10", MetaNum(10).epsilonate(0.001).lt(10), true);
+  checkBool("G10.102 10.iterate(0.001) < 10", MetaNum(10).iterate(0.001).lt(10), true);
+  checkBool("G10.102 10.cuboiter(0.5) == sqrt(10)", Math.abs(MetaNum(10).cuboiter(0.5).toNumber() - Math.sqrt(10)) < 1e-12, true);
+  checkBool("G10.102 10.itermult(0.5) < 10", MetaNum(10).itermult(0.5).lt(10), true);
+}
+
 console.log("\n=== G10.44: floor / ceil / round sign and sub-unit semantics ===");
 (function () {
   var cases = [-3.9, -3.1, -3, -0.7, -0.5, -0.3, 0, 0.3, 0.5, 0.7, 3, 3.1, 3.9];

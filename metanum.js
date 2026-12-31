@@ -1136,6 +1136,14 @@
   // (tetration+, 10^(>=309)); the caller then takes the ordinal branch.
   function metaFiniteCount(y) {
     if (y.isNaN()) return NaN;
+    if (y.sign === 2) {
+      if (y.layer > 0 || y.array.length > 1) return 0;
+      var r0s = y.array[0];
+      if (r0s.length === 1) return 1 / r0s[0];
+      if (r0s.length === 2 && r0s[1] === 1) return r0s[0] < 309 ? Math.pow(10, -r0s[0]) : 0;
+      return 0;
+    }
+    if (y.sign === -1 || y.sign === -2) return -metaFiniteCount(y.neg());
     if (y.layer > 0) return Infinity;            // ω^ω^... tower
     if (y.array.length > 1) return Infinity;     // has ordinal rows
     var r0 = y.array[0];
@@ -6033,6 +6041,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       if (yc <= 2) {
@@ -6235,6 +6244,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       var m = Math.max(2, Math.floor(yc));
@@ -6297,6 +6307,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       var m = Math.max(2, Math.floor(yc));
@@ -6352,6 +6363,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       var m = Math.max(2, Math.floor(yc));
@@ -6407,6 +6419,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       var m = Math.max(2, Math.floor(yc));
@@ -6469,6 +6482,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       var m = Math.max(2, Math.floor(yc));
@@ -6543,6 +6557,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     // ε₀[2] = ω^ω has no finite coefficient row, so the result takes the
     // λ[y]-marker convention (README): the ω^ω diagonal cascade —
     // x.iterate(x) = x{ω^x}x — the same value itermult(x,2) produces
