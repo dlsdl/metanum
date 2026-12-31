@@ -671,8 +671,9 @@ function ordinalText(r0, finiteRows, ordinalRows, precision) {
     }
     let top = rows[0], rest = rows.slice(1), most = Math.max(2, FORMAT_OPTIONS.multiLetterRepeatThreshold)
     let plain = r0.length === 1 && finiteRows.length === 0
-    // (names of more than ten letters are past what letterName can count)
-    if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10) return null
+    // (10{ω^n}10 has a form of its own below; any other level that is too long for letters does not)
+    let power = top.A[top.A.length - 1] === 1 && top.A.slice(0, -1).every(function (c) { return c === 0 })
+    if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10 && (power || levelHasLetter(top.A))) return null
     if (!levelHasLetter(top.A)) {
         if (top.A.length <= Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0)) return pastAlphabet(top.A, rows, r0, finiteRows, precision)
         // Too long for letters: "!" adds one ω^ to the level, so 10{ω^x}10 is "!" and 10{x}10

@@ -6609,6 +6609,19 @@ console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.92: a level with more than four digits keeps all of them
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.92: format() of 10{ω^5 + ...}10 ===");
+(function () {
+  function at(level) { return MetaNum.fromArray([[10], [1].concat(level)], 1, 0); }
+  // each was the text of its first digit alone: ω^5 + 9ω^4 + ... as ω^5
+  checkFormat("G10.92 10{ω^5+9ω^4+8ω^3+8ω^2+8ω+1}10", at([1, 8, 8, 8, 9, 1]), "!II1.495H5");   // 10^5.2986 = 198881
+  checkBool("G10.92 a larger level has another text", format(at([1, 8, 8, 8, 9, 1])) !== format(at([0, 0, 0, 0, 1, 1])), true);
+  checkFormat("G10.92 10{ω^5}10 (unchanged)", at([0, 0, 0, 0, 0, 1]), "Aaaaaa10");
+  checkFormat("G10.92 10{ω^3+2ω}10 (unchanged)", at([0, 2, 0, 1]), "2.000Aaca10");
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.67: comparisons with a tolerance
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.67: comparisons with a tolerance ===");
