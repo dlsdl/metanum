@@ -6387,6 +6387,13 @@ console.log("\n=== G10.87: αεβ as the README defines it ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.86: ordinal levels follow one definition
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.105: αAaβ below maxCols uses arrow(β+1)(α) instead of raw row ===");
+{
+  var x11 = MetaNum(10).arrow(11)(3), y11 = MetaNum("3.000Aa10");
+  checkBool("G10.105 3.000Aa10 == 10{11}3", y11.eq(x11), true);
+  checkBool("G10.105 3.000Aa10 < 10{19}9", y11.lt(MetaNum(10).arrow(19)(9)), true);
+}
+
 console.log("\n=== G10.86: order and definition of ordinal levels ===");
 (function () {
   var M = MetaNum, ten = M(10);

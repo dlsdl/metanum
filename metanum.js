@@ -8414,6 +8414,9 @@
           var dbVal;
           if (Math.abs(dbMant - 2) < 1e-9) {
             dbVal = Q.fromString(dbSym + dbTok + String(dbBeta));
+          } else if (dbTok === "Aa" && !dbSym && dbBeta >= 2 && dbBeta < MetaNum.maxCols - 1) {
+            // Finite arrow levels below maxCols live in r0, not in a [count, level] row.
+            dbVal = MetaNum.TEN.arrow(dbBeta + 1)(dbMant);
           } else {
             // compact smooth form 10{β+1}(α): row [α, β] with r0=[1]
             dbVal = new MetaNum({ sign: 1, layer: 0, array: [[1], [dbMant, dbBeta]] });
