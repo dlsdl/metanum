@@ -8013,14 +8013,9 @@
         var recipInnerStr = recipSlashMatch[1].trim();
         var recipInner = MetaNum.fromString(recipInnerStr);
         if (recipInner.isNaN()) return recipInner;
-        var recipResult = recipInner.clone();
-        // Apply reciprocal: 1 ↔ 2, -1 ↔ -2
-        recipResult.sign = recipResult.sign === 1 ? 2 : recipResult.sign === 2 ? 1 : recipResult.sign === -1 ? -2 : -1;
-        // Apply outer negateIt: flip 1 ↔ -1, 2 ↔ -2
-        if (negateIt) {
-          recipResult.sign = recipResult.sign === 1 ? -1 : recipResult.sign === -1 ? 1 : recipResult.sign === 2 ? -2 : 2;
-        }
-        return recipResult.normalize();
+        var recipResult = MetaNum.ONE.div(recipInner);
+        if (negateIt) recipResult = recipResult.neg();
+        return recipResult;
       }
 
       // Parse "E-<expr>" form: 10^-(<expr>) = 1/(10^<expr>) = reciprocal of E(<expr>).

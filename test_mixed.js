@@ -6644,6 +6644,15 @@ console.log("\n=== G10.92: format() of 10{ω^5 + ...}10 ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.67: comparisons with a tolerance
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.99: fromString() handles 1/0, 1/Infinity, and 1/-Infinity ===");
+{
+  checkBool("G10.99 fromString('1/0') is +Infinity", MetaNum("1/0").isInfinite() && MetaNum("1/0").sign === 1, true);
+  checkBool("G10.99 fromString('-1/0') is -Infinity", MetaNum("-1/0").isInfinite() && MetaNum("-1/0").sign === -1, true);
+  checkBool("G10.99 fromString('1/Infinity') == 0", MetaNum("1/Infinity").eq(0), true);
+  checkBool("G10.99 fromString('1/-Infinity') == 0", MetaNum("1/-Infinity").eq(0), true);
+  checkBool("G10.99 fromString('1/10^^5') still reciprocal", MetaNum("1/10^^5").sign, 2);
+}
+
 console.log("\n=== G10.67: comparisons with a tolerance ===");
 (function () {
   // eq_tolerance looked only at the first stored number, without its E levels or
