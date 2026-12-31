@@ -5313,6 +5313,17 @@ console.log("\n=== G10.75: mod() of large dividends and small divisors ===");
   checkBool("G10.75 a remainder is in [0, divisor)", over, 0);
 })();
 
+// ──────────────────────────────────────────────────────────────────────────
+// G10.112 1/1, and toNumber() of subnormal values
+// ──────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.112: 1/1, and toNumber() of subnormal values ===");
+(function () {
+  checkBool("G10.112 1/1 prints 1", MetaNum(1).rec().toString(), "1");               // was "1E-0"
+  checkBool("G10.112 -1/1 prints -1", MetaNum(-1).rec().toString(), "-1");
+  checkBool("G10.112 toNumber() of 1e-310", Math.abs(MetaNum("1e-310").toNumber() / 1e-310 - 1) < 1e-6, true); // was 0
+  checkBool("G10.112 toNumber() of -1e-310", Math.abs(MetaNum("-1e-310").toNumber() / -1e-310 - 1) < 1e-6, true);
+})();
+
 // ───────────────────────────────────────────────────────────────────────────
 // G10.52 normalize(): a fractional base below an empty level ("F5507.164")
 // ───────────────────────────────────────────────────────────────────────────
