@@ -6698,6 +6698,16 @@ console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.92: a level with more than four digits keeps all of them
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.107: tetr() negative bases past height 90 and extended payloads ===");
+{
+  checkBool("G10.107 (-2)^^91 is NaN", MetaNum(-2).tetr(91).isNaN(), true);
+  checkBool("G10.107 (-0.5)^^91 is NaN", MetaNum(-0.5).tetr(91).isNaN(), true);
+  checkBool("G10.107 10^^101(-1) > 10^^100(-1)", MetaNum(10).tetr(101, -1).gt(MetaNum(10).tetr(100, -1)), true);
+  checkBool("G10.107 1.4^^101(-1) near 1.886663", Math.abs(MetaNum(1.4).tetr(101, -1).toNumber() - 1.8866633) < 1e-5, true);
+  checkBool("G10.107 0.5^^3(0.2) near 0.684471", Math.abs(MetaNum(0.5).tetr(3, 0.2).toNumber() - 0.684471) < 1e-5, true);
+  checkBool("G10.107 1.4^^-1(2) == log_1.4(2)", Math.abs(MetaNum(1.4).tetr(-1, 2).toNumber() - Math.log(2) / Math.log(1.4)) < 1e-6, true);
+}
+
 console.log("\n=== G10.92: format() of 10{ω^5 + ...}10 ===");
 (function () {
   function at(level) { return MetaNum.fromArray([[10], [1].concat(level)], 1, 0); }

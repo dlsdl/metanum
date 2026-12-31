@@ -2143,6 +2143,9 @@
     payload = new MetaNum(payload);
     if (x.isNaN() || other.isNaN() || payload.isNaN()) return MetaNum.NaN.clone();
     if (other.eq(MetaNum.ZERO)) return payload.clone();
+    if (other.eq(-1) && x.gt(MetaNum.ZERO) && x.neq(MetaNum.ONE)) {
+      return payload.gt(MetaNum.ZERO) ? payload.logBase(x) : MetaNum.ZERO.clone();
+    }
     if (x.eq(MetaNum.ONE)) return other.eq(-1) ? MetaNum.ZERO.clone() : other.lt(MetaNum.ZERO) ? MetaNum.NaN.clone() : MetaNum.ONE.clone();
     // Bases in (0, 1): for [e^(-e), 1) infinite or huge heights converge; below e^(-e) they oscillate (NaN).
     if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) && (other.isInfinite() || other.gt(MetaNum.MAX_SAFE_INTEGER)) &&
@@ -2157,11 +2160,19 @@
       }
       return new MetaNum(subCur);
     }
-    // Negative payload with non-negative integer height: exponentiate directly instead of failing in payload.slog(x).
-    if (payload.lt(MetaNum.ZERO) && other.isint() && other.gte(MetaNum.ZERO) && other.lte(100)) {
-      var npSteps = other.toNumber(), npCur = payload.clone();
-      for (var npI = 0; npI < npSteps; npI++) npCur = x.pow(npCur);
-      return npCur;
+    // Bases in (0, 1) with positive payload and finite integer height: step directly (slog does not handle base < 1).
+    if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) && payload.gt(MetaNum.ZERO) && payload.neq(MetaNum.ONE) &&
+        other.isint() && other.gte(MetaNum.ZERO) && other.lte(1000)) {
+      var spSteps = other.toNumber(), spCur = payload.clone();
+      for (var spI = 0; spI < spSteps; spI++) spCur = x.pow(spCur);
+      return spCur;
+    }
+    // Negative payload with height >= 1: apply one x^payload step so payload becomes positive
+    // (works for any height, including > 100 and convergent bases like 1.4).
+    if (payload.lt(MetaNum.ZERO) && other.gte(MetaNum.ONE)) {
+      payload = x.pow(payload);
+      other = other.sub(MetaNum.ONE);
+      if (other.eq(MetaNum.ZERO)) return payload;
     }
     // Bases up to e^(1/e): the tower converges, so slog cannot express a payload
     // as extra height (1.3^5 was 1.47), and more height stops mattering. The
@@ -2222,7 +2233,7 @@
     var r = x.pow(y - f);
     // A base just above e^(1/e) needs hundreds of levels to leave the doubles; the
     // loop below stops at 100 and took that for a tower that had settled.
-    if (isSimple(x) && isSimple(r) && f > 90) {
+    if (x.sign > 0 && isSimple(x) && isSimple(r) && f > 90) {
       var xv = magnitudeOf(x), rv = magnitudeOf(r);
       for (var pre = 0; pre < 1e6 && f > 0; pre++) {
         var rn = Math.pow(xv, rv);
