@@ -2842,6 +2842,26 @@ MetaNum.maxCols = 20; MetaNum.maxRows = 20;
 })();
 MetaNum.maxCols = _savedCols; MetaNum.maxRows = _savedRows;
 
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G5.3b: letters without decimals ===");
+(function () {
+  // With 0 decimals the mantissa lost its digits but not its point ("Aa3.F6"), or a second one was put in front
+  // ("Aa1GG1G9"). fromString() reads neither.
+  var fmt = require("./format-metanum.js"), opts = fmt.FORMAT_OPTIONS, single = opts.singleLetterDigits, multi = opts.multiLetterDigits;
+  try {
+    opts.singleLetterDigits = opts.multiLetterDigits = 0;
+    [["AaE^5 2701.88", "Aa3F6"], ["AaGG2", "AaG1G2"], ["AaAaHH8.8H1", /^AaAaHH[89]H1$/], ["AaGG1.907G9", /^AaGG[12]G9$/], ["1.5F6", /^[12]F6$/], ["!Aa1000", "!2Aa1,000"]].forEach(function (c) {
+      var text = fmt.format(MetaNum(c[0]));
+      checkBool("G5.3b format(" + c[0] + ") without decimals is " + c[1] + " (" + text + ")", typeof c[1] === "string" ? text === c[1] : c[1].test(text), true);
+      checkBool("G5.3b " + text + " reads back", MetaNum(text).isNaN() || MetaNum(text).eq(0), false);
+    });
+  } finally {
+    opts.singleLetterDigits = single;
+    opts.multiLetterDigits = multi;
+  }
+  checkBool("G5.3b with decimals (unchanged)", fmt.format(MetaNum("AaE^5 2701.88")), "Aa3.432F6");
+})();
+
 // ─────────────────────────────────────
 //  symbol layer semantics (numeric-level assertions)
 //   ! = one ω^ layer:  !Aa5 = 10{ω^ω}5 = 10{ω^5}5  (FS of ω^ω at 5)

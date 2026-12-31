@@ -1515,11 +1515,12 @@ function ensureBinaryForm(s, precision) {
     if (!s) return s
     if (/\d\.\d/.test(s)) return s
     if (/[A-Z]\d+E/.test(s)) return s          // the mantissa of a large exponent has no decimals: ZZZ1E32,280,688
-    let m = String(s).match(/^([!@#$%&~?]*)((?:[A-Z][a-z]*)+)([\d,][\d,]*.*)$/)
-    if (m) return m[1] + regularFormat(1, precision) + m[2] + m[3]
     // symbol + integer mantissa + letter run ("!Aa1,000" → "!2.000Aa1,000")
     let m2 = String(s).match(/^([!@#$%&~?]*)(\d+)([A-Z][a-z]*(?:[A-Z][a-z]*)*)([\d,].*)$/)
-    if (m2) return m2[1] + m2[2] + "." + "0".repeat(precision) + m2[3] + m2[4]
+    if (m2) return m2[1] + regularFormat(Number(m2[2]), precision) + m2[3] + m2[4]
+    if (/\d[A-Z]/.test(s)) return s            // a mantissa shown without decimals: AaGG2G9
+    let m = String(s).match(/^([!@#$%&~?]*)((?:[A-Z][a-z]*)+)([\d,][\d,]*.*)$/)
+    if (m) return m[1] + regularFormat(1, precision) + m[2] + m[3]
     return s
 }
 
