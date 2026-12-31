@@ -6795,6 +6795,13 @@ console.log("\n=== G10.57 near-whole ordinal coefficients ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.93: toString() of 10{58} applied a few times reads back
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.108: root() of negative base with reciprocal-integer degree ===");
+{
+  checkBool("G10.108 (-3).root(0.5) == 9", MetaNum(-3).root(0.5).eq(9), true);
+  checkBool("G10.108 (-0.5).root(0.5) == 0.25", Math.abs(MetaNum(-0.5).root(0.5).toNumber() - 0.25) < 1e-12, true);
+  checkBool("G10.108 (-3).root(2) is NaN", MetaNum(-3).root(2).isNaN(), true);
+}
+
 console.log("\n=== G10.93: toString() of values with rows above Z on a 10 ===");
 (function () {
   // "3Aa58" alone is 10{58}10{58}10, and "1Aa58" is 10 (README): these came back too small, the last one as 10

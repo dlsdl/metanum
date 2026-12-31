@@ -1758,6 +1758,11 @@
     if (other.eq(MetaNum.ZERO)) return MetaNum.POSITIVE_INFINITY.clone();
     if (x.sign === -1 || x.sign === -2) {
       if (other.abs().mod(2).eq(MetaNum.ONE)) return x.abs().root(other).neg();
+      var recip = other.rec();
+      if (recip.isint()) {
+        var rPow = x.abs().pow(recip);
+        return recip.abs().mod(2).eq(MetaNum.ONE) ? rPow.neg() : rPow;
+      }
       return MetaNum.NaN.clone();
     }
     // A negative degree is the reciprocal of the positive one (root(16, -2) = 1/4).
