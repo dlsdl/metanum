@@ -6420,6 +6420,14 @@ console.log("\n=== G10.86: order and definition of ordinal levels ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.88: format() keeps the fraction past z and at large heights
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.106: negative letter arguments return NaN (F-1 is 0) instead of corrupt counts ===");
+{
+  checkBool("G10.106 F-3 is NaN", MetaNum("F-3").isNaN(), true);
+  checkBool("G10.106 G-9 is NaN", MetaNum("G-9").isNaN(), true);
+  checkBool("G10.106 K-2.5 is NaN", MetaNum("K-2.5").isNaN(), true);
+  checkBool("G10.106 F-1 == 0", MetaNum("F-1").eq(0), true);
+}
+
 console.log("\n=== G10.88: fractions past ω+25 and at heights in the millions ===");
 (function () {
   function level(coeffs, y) { return MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum(y), coeffs); }

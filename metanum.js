@@ -8674,6 +8674,10 @@
           x.array[0] = [val];
           var eCount = counts[1] || 0;
           var fCount = counts[2] || 0;
+          if (maxIdx >= 2 && val < 0) {
+            if (prefix === "F" && val === -1) return MetaNum.ZERO.clone();
+            return MetaNum.NaN.clone();
+          }
           if (fCount > 0 && eCount === 0 && fCount === 1 && maxIdx === 2 && val >= 0 && val === Math.floor(val)) {
             if (val === 0) {
               x.array = [[1]];
