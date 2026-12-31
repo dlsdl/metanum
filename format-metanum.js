@@ -511,7 +511,7 @@ function refPolarize(array, hasOperationRepeat = true) {
 }
 // Truncation marker: a truncated cascade resets r0 to [10] and bumps the lowest kept row's count by 1 over the uniform fill (xCnt) — read it as xCnt so truncated displays match the untruncated anchor.
 function normalizedFiniteRows(r0, finiteRows) {
-    if (!finiteRows || finiteRows.length === 0 || r0[0] !== 10) return finiteRows
+    if (!finiteRows || finiteRows.length < 2 || r0[0] !== 10) return finiteRows
     let sorted = finiteRows.slice().sort((a, b) => a[1] - b[1])
     let c0 = sorted[0][0] || 0
     let c1 = sorted.length > 1 ? (sorted[1][0] || 0) : 0
