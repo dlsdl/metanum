@@ -7535,14 +7535,47 @@
     return n > 0 ? Q._applyOrdinalRows(value, before, n) : value;
   }
 
-  // What format() writes above Z: [letters]αΓβ, "3.000Ad98", "BaBa1.020J2".
+  // z with 10{level}z = u, for level >= 2
+  function arrowHeightOf(level, u) {
+    if (u < 10) return Math.log10(u);
+    var z = 1;
+    while (u > 10) { u = Math.log10(u); z += u > 10 ? 1 : Math.log10(u); }          // 10^^z
+    for (var l = 3; l <= level && z > 1; l++) z = 1 + Math.log10(z);
+    return z;
+  }
+  // The x of 10{x}10 = value, where 10{n + f}10 is 10{n + 1}(2 * 5^f). Infinity where the value is no 10{level}height
+  // with finite levels.
+  function diagonalLevel(value) {
+    if (value.layer !== 0) return Infinity;
+    var counts = [], r0 = value.array[0], height = Math.log10(r0[0]), small = r0[0] < 10, level = 1;
+    for (var i = 1; i < r0.length; i++) if (r0[i] > 0) counts.push([r0[i], i]);
+    for (i = 1; i < value.array.length; i++) {
+      if (value.array[i].length !== 2) return Infinity;
+      counts.push(value.array[i]);
+    }
+    if (counts.length === 0) return Infinity;
+    counts.sort(function (a, b) { return a[1] - b[1]; });
+    counts.forEach(function (c) {
+      for (; !small && level < c[1]; level++) height = 1 + arrowHeightOf(level + 1, height);
+      height = c[0] + (small ? height : 1 + arrowHeightOf(c[1] + 1, height));
+      level = c[1] + 1;
+      small = false;
+    });
+    // a height outside [2, 10) belongs to another level: 10{l}h = 10{l-1}(10^(h-1)) up to 2
+    for (; height < 2 && level > 1; level--) height = Math.pow(10, height - 1);
+    if (height >= 10) height = 1 + arrowHeightOf(++level, height);
+    return level - 1 + Math.log(height / 2) / Math.log(5);
+  }
+
+  // What format() writes above Z and after a symbol: [symbol][letters]αΓβ, "3.000Ad98", "BaBa1.020J2", "!1.791J5".
   // αΓβ is Γ(β + log10 α), with log5(α/2) for the letters that end in "a"; the letters in front are applied to it
   // from the right. Null for text of another form.
   function readDisplayText(text) {
-    var m = text.match(/^((?:[A-Z][a-z]*)*)(\d[\d,]*(?:\.\d+)?)([A-Z][a-z]*)(\d[\d,]*)$/);
-    if (!m || !m[1] && m[3].length === 1) return null;
-    if (/^Aa+$/.test(m[3]) && !m[1]) return null;                                  // read below, exactly for whole values
-    var alpha = Number(m[2].replace(/,/g, "")), beta = Number(m[4].replace(/,/g, ""));
+    var m = text.match(/^([!@#$%&~<>?]?)((?:[A-Z][a-z]*)*)(\d[\d,]*(?:\.\d+)?)([A-Z][a-z]*)(\d[\d,]*)$/);
+    if (!m || !m[1] && !m[2] && m[4].length === 1) return null;
+    if (/^Aa+$/.test(m[4]) && !m[2]) return null;                                  // read below, exactly for whole values
+    var alpha = Number(m[3].replace(/,/g, "")), beta = Number(m[5].replace(/,/g, ""));
+    var layers = m[1] ? "!@#$%&~<>?".indexOf(m[1]) + 1 : 0;
     if (!(alpha > 0 && isFinite(alpha) && isFinite(beta))) return null;
     function apply(name, x) {
       if (name.length === 1) return name < "E" ? null : MetaNum.TEN.arrow(name.charCodeAt(0) - 68)(x);
@@ -7550,11 +7583,17 @@
       for (var j = 1; j < name.length; j++) level.unshift(name.charCodeAt(j) - 97);
       return level.length + 1 > MetaNum.maxCols ? null : letterValue(level, x);
     }
-    var limit = m[3].length > 1 && m[3].slice(-1) === "a";
-    var value = m[3] === "E" ? readInner(alpha + "e" + beta)
-      : m[3].length === 1 && alpha >= 10 ? readInner(m[2] + m[3] + m[4]) : apply(m[3], new MetaNum(Math.max(0, beta + (limit ? Math.log(alpha / 2) / Math.log(5) : Math.log10(alpha)))));
-    var names = m[1].match(/[A-Z][a-z]*/g) || [];
+    var limit = m[4].length > 1 && m[4].slice(-1) === "a";
+    var value = m[4] === "E" ? readInner(alpha + "e" + beta)
+      : m[4].length === 1 && alpha >= 10 ? readInner(m[3] + m[4] + m[5]) : apply(m[4], new MetaNum(Math.max(0, beta + (limit ? Math.log(alpha / 2) / Math.log(5) : Math.log10(alpha)))));
+    var names = m[2].match(/[A-Z][a-z]*/g) || [];
     for (var i = names.length - 1; i >= 0 && value !== null; i--) value = apply(names[i], value);
+    if (value === null || value.isNaN() || layers === 0) return value;
+    // "!" puts one ω^ on the level x of 10{x}10
+    var level = diagonalLevel(value);
+    if (level < 10 - 1e-9) return level >= 0 ? Q._atLevel(level, layers) : null;
+    value = value.clone();
+    value.layer += layers;
     return value;
   }
 
