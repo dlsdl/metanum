@@ -6877,6 +6877,24 @@ console.log("\n=== G10.93: toString() of values with rows above Z on a 10 ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.113: toString() writes every row above Z, also on a 10
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.113: toString() keeps the rows under the top one ===");
+(function () {
+  function back(x) { return MetaNum(x.toString()); }
+  [40, 58, 100, 1e6].forEach(function (k) {
+    [3, 10].forEach(function (y) {
+      var x = MetaNum(10).arrow(k)(y);
+      checkBool("G10.113 10{" + k + "}" + y + " reads back", back(x).eq(x) && back(x.neg()).eq(x.neg()), true);
+    });
+  });
+  var a = MetaNum(10).arrow(58)(2.5), b = MetaNum(10).arrow(58)(3);
+  checkBool("G10.113 10{58}2.5 < 10{58}3 as text", back(a).lt(back(b)), true);
+  checkBool("G10.113 3{100}3 and 10{100}3 differ as text", MetaNum(3).arrow(100)(3).toString() !== MetaNum(10).arrow(100)(3).toString(), true);
+  checkBool("G10.113 older text still reads", MetaNum("1Aa57 10").eq(MetaNum.fromArray([[10], [1, 57]], 1, 0)), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.62 iteratedlog past the simple range, and iteratedlog(base, times)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.101: hardy(NaN) returns NaN ===");
