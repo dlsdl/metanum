@@ -5939,6 +5939,15 @@ console.log("\n=== G10.41 Issue #41: i100 marker generalization and nearest-y ==
     ["stagnated", "non-converged", "approximate"].indexOf(k08.status) !== -1, true);
 })();
 
+// ───────────────────────────────────────────────────────────────────────────
+// G10.114 gamma just below 0
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.114: gamma just below 0 ===");
+(function () {
+  ["-1e-310", "-1e-320", "-1e-400"].forEach(function (x) { checkBool("G10.114 gamma(" + x + ") is 1/x", MetaNum(x).gamma().eq(MetaNum(x).rec()), true); }); // -1e-310 gave -Infinity
+  checkBool("G10.114 gamma(-1e-14)", Math.abs(MetaNum(-1e-14).gamma().mul(-1e-14).toNumber() - 1) < 1e-12, true);
+})();
+
 // ──────────────────────────────────────────────────────────────────────────
 // G10.111 rows cut twice, and levels past w+100
 // ──────────────────────────────────────────────────────────────────────────
