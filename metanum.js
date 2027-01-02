@@ -1903,7 +1903,7 @@
     if (x.isNaN() || x.sign === -1 || x.sign === -2) return MetaNum.NaN.clone();
     base = new MetaNum(base);
     if (base.isNaN() || base.sign === -1 || base.sign === -2 || base.eq(MetaNum.ZERO) || base.eq(MetaNum.ONE)) return MetaNum.NaN.clone();
-    if (x.eq(MetaNum.ZERO)) return MetaNum.NEGATIVE_INFINITY.clone();
+    if (x.eq(MetaNum.ZERO)) return (base.lt(MetaNum.ONE) ? MetaNum.POSITIVE_INFINITY : MetaNum.NEGATIVE_INFINITY).clone();
     if (x.eq(MetaNum.ONE)) return MetaNum.ZERO.clone();
     if (isNumeric(x) && isNumeric(base)) {
       var antilog = magnitudeOf(x), logOf = magnitudeOf(base);
@@ -2166,54 +2166,67 @@
     if (x.isNaN() || other.isNaN() || payload.isNaN()) return MetaNum.NaN.clone();
     if (other.eq(MetaNum.ZERO)) return payload.clone();
     if (other.eq(-1) && x.gt(MetaNum.ZERO) && x.neq(MetaNum.ONE)) {
-      return payload.gt(MetaNum.ZERO) ? payload.logBase(x) : MetaNum.ZERO.clone();
+      return payload.logBase(x); // (one logarithm: NaN below 0, and not finite at 0)
     }
     if (x.eq(MetaNum.ONE)) return other.eq(-1) ? MetaNum.ZERO.clone() : other.lt(MetaNum.ZERO) ? MetaNum.NaN.clone() : MetaNum.ONE.clone();
     // Bases in (0, 1): for [e^(-e), 1) infinite or huge heights converge; below e^(-e) they oscillate (NaN).
     if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) && (other.isInfinite() || other.gt(MetaNum.MAX_SAFE_INTEGER)) &&
         (other.sign === 1 || other.sign === 2)) {
       var subBase = x.toNumber();
-      if (subBase < 0.06598803584531253) return MetaNum.NaN.clone();
-      var subCur = payload.gt(MetaNum.ZERO) && isFinite(payload.toNumber()) ? payload.toNumber() : 1;
-      for (var subStep = 0; subStep < 1e5; subStep++) {
-        var subNext = Math.pow(subBase, subCur);
-        if (Math.abs(subNext - subCur) <= 1e-15 * Math.max(1, subCur)) return new MetaNum(subNext);
-        subCur = subNext;
+      if (subBase < 0.06598803584531253) return MetaNum.NaN.clone(); // < e^(-e): oscillates
+      // they end in the z with z = x^z, which lies in (0, 1) (at e^(-e) itself the steps take forever to get there)
+      for (var subLow = 0, subHigh = 1, subStep = 0; subStep < 80; subStep++) {
+        var subMiddle = (subLow + subHigh) / 2;
+        if (Math.pow(subBase, subMiddle) > subMiddle) subLow = subMiddle; else subHigh = subMiddle;
       }
-      return new MetaNum(subCur);
+      return new MetaNum(subHigh);
     }
-    // Bases in (0, 1) with positive payload and finite integer height: step directly (slog does not handle base < 1).
-    if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) && payload.gt(MetaNum.ZERO) && payload.neq(MetaNum.ONE) &&
-        other.isint() && other.gte(MetaNum.ZERO) && other.lte(1000)) {
+    // Bases in (0, 1) with any payload and finite integer height: step directly (slog does not handle base < 1).
+    if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) &&
+        other.isint() && other.gte(MetaNum.ZERO) && other.lte(MetaNum.MAX_SAFE_INTEGER)) {
       var spSteps = other.toNumber(), spCur = payload.clone();
-      for (var spI = 0; spI < spSteps; spI++) spCur = x.pow(spCur);
-      return spCur;
+      for (var spI = 0; spI < 1000 && spSteps > 0; spI++, spSteps--) spCur = x.pow(spCur);
+      if (spSteps === 0) return spCur;
+      // It is between 0 and 1 by now, and ends in one value, or in two by turns: two steps at a time until they repeat.
+      var spBase = x.toNumber(), spAt = spCur.toNumber();
+      if (spBase === 0) return spSteps % 2 ? x.pow(spCur) : spCur; // 1e-1000, past the double range: it has settled long ago
+      for (spI = 0; spI < 5e6 && spSteps > 1; spI++, spSteps -= 2) {
+        var spThen = Math.pow(spBase, Math.pow(spBase, spAt));
+        if (spThen === spAt) break;
+        spAt = spThen;
+      }
+      return new MetaNum(spSteps % 2 ? Math.pow(spBase, spAt) : spAt);
     }
-    // Negative payload with height >= 1: apply one x^payload step so payload becomes positive
+    // Payload of 0 or less with height >= 1: apply one x^payload step so payload becomes positive
     // (works for any height, including > 100 and convergent bases like 1.4).
-    if (payload.lt(MetaNum.ZERO) && other.gte(MetaNum.ONE)) {
+    if ((payload.lt(MetaNum.ZERO) || payload.eq(MetaNum.ZERO) && x.gt(MetaNum.ZERO)) && other.gte(MetaNum.ONE)) {
       payload = x.pow(payload);
       other = other.sub(MetaNum.ONE);
       if (other.eq(MetaNum.ZERO)) return payload;
     }
-    // Bases up to e^(1/e): the tower converges, so slog cannot express a payload
-    // as extra height (1.3^5 was 1.47), and more height stops mattering. The
-    // steps are done one by one; a fraction f of a step goes from p to x^p as
-    // p^(1-f) (x^p)^f, which is the usual x^f for a payload of 1.
-    if (x.gt(MetaNum.ONE) && x.lte(1.444667861009766) && payload.gt(MetaNum.ZERO) && !payload.isInfinite() &&
+    // Without end, a base in (1, e^(1/e)] goes from anywhere up to e to the lower z with z = x^z
+    if (x.gt(MetaNum.ONE) && x.lte(1.444667861009766) && payload.gt(MetaNum.ZERO) && payload.lte(Math.E) && other.gt(MetaNum.MAX_SAFE_INTEGER)) {
+      for (var endLog = Math.log(x.toNumber()), endLow = 1, endHigh = Math.E, endStep = 0; endStep < 80; endStep++) {
+        var endMiddle = (endLow + endHigh) / 2;
+        if (Math.log(endMiddle) / endMiddle < endLog) endLow = endMiddle; else endHigh = endMiddle;
+      }
+      return new MetaNum(endHigh);
+    }
+    // Bases in (1, e^(1/e)], and just above it, where a height for the payload would be thousands of steps: step directly; fractional step interpolates p^(1-f) * (x^p)^f.
+    if (x.gt(MetaNum.ONE) && (x.lte(1.444667861009766) || x.lt(1.5) && payload.neq(MetaNum.ONE) && other.lte(MetaNum.MAX_SAFE_INTEGER)) && payload.gt(MetaNum.ZERO) && !payload.isInfinite() &&
         (other.sign === 1 || other.sign === 2) && (payload.neq(MetaNum.ONE) || other.gt(MetaNum.MAX_SAFE_INTEGER))) {
       var base = x.toNumber(), left = other.floor(), part = other.gt(MetaNum.MAX_SAFE_INTEGER) ? 0 : other.sub(left).toNumber();
       var top = part > 0 ? payload.pow(1 - part).mul(x.pow(payload).pow(part)) : payload;
       var plain = top.toNumber(), steps = left.toNumber();
       // at e^(1/e) itself a value takes thousands of steps to pass e, or to settle
-      for (var done = 0; done < steps && done < 1e5 && plain < 1e300; done++) {
+      for (var done = 0; done < steps && done < 1e7 && plain < 1e300; done++) {
         var next = Math.pow(base, plain);
         if (next === plain) return new MetaNum(plain);
         if (next === Infinity) break;                  // past the double range: go on below
         plain = next;
       }
       if (done > 0) top = new MetaNum(plain);
-      if (done === steps || done === 1e5) return top;
+      if (done === steps || done === 1e7) return top;
       left = left.sub(done);
       while (left.gt(MetaNum.ZERO) && top.lt(MetaNum.E_MAX_SAFE_INTEGER)) {
         top = x.pow(top);
@@ -2262,7 +2275,7 @@
     // loop below stops at 100 and took that for a tower that had settled.
     if (x.sign > 0 && isSimple(x) && isSimple(r) && f > 90) {
       var xv = magnitudeOf(x), rv = magnitudeOf(r);
-      for (var pre = 0; pre < 1e6 && f > 0; pre++) {
+      for (var pre = 0; pre < 1e7 && f > 0; pre++) { // (e^(1/e) + 2e-13 takes 6.7 million)
         var rn = Math.pow(xv, rv);
         if (rn === rv) return new MetaNum(rv);
         if (!(rn < 1e10)) break;
@@ -2473,14 +2486,22 @@
     // never terminated (stack overflow for every x in (0, 1), any base).
     if (x.lt(MetaNum.ONE)) return base.gt(MetaNum.ONE) ? x.sub(MetaNum.ONE) : MetaNum.NaN.clone();
     // Powers of a base up to e^(1/e) stop at its fixed point, so no height reaches x from there on (10.slog(1.4) was 103.4)
-    if (base.gt(MetaNum.ONE) && base.lte(1.444667861009766)) {
-      var lnBase = Math.log(base.toNumber()), limit = base.toNumber();
-      for (var go = 0; go < 1e4; go++) {
-        var step = Math.exp(lnBase * limit);
-        if (step - limit <= 1e-15 * limit) break;
-        limit = step;
+    // Just above it a tower takes thousands of levels to get through, and the loop below stops at 100.
+    if (base.gt(MetaNum.ONE) && (base.lte(1.444667861009766) || base.lt(1.5) && isSimple(x))) {
+      // the fixed point is the z in (1, e] with ln(z) / z = ln(base), which rises up to e. (Going up to it takes forever at e^(1/e).)
+      var lnBase = Math.log(base.toNumber()), limit = base.gt(1.444667861009766) ? Infinity : 1, above = Math.E;
+      for (var go = 0; go < 60 && limit < Infinity; go++) {
+        var middle = (limit + above) / 2;
+        if (Math.log(middle) / middle < lnBase) limit = middle; else above = middle;
       }
       if (x.gte(limit)) return MetaNum.NaN.clone();
+      var down = x.toNumber();
+      for (var logs = 0; down > 1; logs++) {
+        var lower = Math.log(down) / lnBase;
+        if (!(lower < down) || logs > 1e7) return MetaNum.NaN.clone(); // as good as at the fixed point
+        down = lower;
+      }
+      return new MetaNum(logs + down - 1);
     }
     var m = x.max(base);
     if (m.gt(hyperLevel(3, MAX_SAFE_INTEGER))) {
@@ -2534,6 +2555,8 @@
       } else if (x.lte(1)) {
         return new MetaNum(r + x.toNumber() - 1);
       } else {
+        // just above e^(1/e) the rest can take thousands of levels: the steps in doubles above
+        if (base.lt(1.5) && base.gt(MetaNum.ONE) && isSimple(x)) return x.slog(base).add(r);
         r++;
         x = x.logBase(base);
       }
