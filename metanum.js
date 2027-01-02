@@ -1984,8 +1984,8 @@
     if (this.sign === -1 || this.sign === -2) {
       if (this.isInfinite() || this.isint()) return MetaNum.NaN.clone();
       // gamma(x) = pi / (sin(pi x) gamma(1 - x)), with the sine of the distance to the nearest whole number
+      if (this.gt(-1e-15)) return this.rec();                         // 1/x - 0.577..., past the doubles from -5e-309 on
       var at = this.toNumber(), nearest = Math.round(at), gap = at - nearest;
-      if (gap === 0) return this.rec();                               // (-1e-400)
       var sine = Math.sin(Math.PI * gap) * (nearest % 2 ? -1 : 1);
       return new MetaNum(Math.PI / sine).div(new MetaNum(1 - at).gamma());
     }
