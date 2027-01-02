@@ -578,6 +578,9 @@ function letterArgument(A, rows, r0, finiteRows) {
         let P = [A[0] - 1].concat(A.slice(1)), n = 0
         if (rows.length > 0 && sameLevel(rows[0].A, P)) { n = rows[0].n; rows = rows.slice(1) }
         if (rows.length === 0 && r0.length === 1 && finiteRows.length === 0 && r0[0] <= 10) return n + Math.log10(r0[0])
+        // Each level without a row takes y to 1 + log10(y), which is 1 after some 50 of them: 10{ω+20000}1e20 went down one call per level
+        let next = rows.length > 0 && sameLevel([0].concat(rows[0].A.slice(1)), [0].concat(A.slice(1))) ? rows[0].A[0] || 0 : 0
+        if (n === 0 && P[0] - next > 60) return 1
         // (past 10 the argument is itself a plain number, which every letter from Aa up puts at 1)
         return n + 1 + Math.log10(Math.min(10, Math.max(1, letterArgument(P, rows, r0, finiteRows))))
     }

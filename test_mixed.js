@@ -6886,6 +6886,19 @@ console.log("\n=== G10.57 near-whole ordinal coefficients ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.116 format() of a level far above its argument
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.116: format() of a level far above its argument ===");
+(function () {
+  [[20000, 1], [1000000, 1], [20000, 3]].forEach(function (level) {
+    var text = "";
+    try { text = format(MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum("1e20"), level)); } catch (e) { text = "threw " + e.message; }
+    checkBool("G10.116 level " + level + " (" + text + ")", /^[\d.]+[A-Z]/.test(text), true); // overflowed the stack
+  });
+  checkBool("G10.116 levels below 60 are as before", format(MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum("1e20"), [50, 1])).length > 0, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.93: toString() of 10{58} applied a few times reads back
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.108: root() of negative base with reciprocal-integer degree ===");
